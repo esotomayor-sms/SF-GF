@@ -1,0 +1,12 @@
+{
+  "requirements_traceability": [
+    {"req_id": "REQ-01.1", "status": "VERIFIED", "implementation_refs": ["src/app/modules/demo/domain/services.py:1-2"], "test_refs": ["tests/test_demo.py::test_ok"]},
+    {"req_id": "REQ-01.2", "status": "VERIFIED", "implementation_refs": ["src/app/modules/demo/domain/services.py:1-2"], "test_refs": ["tests/test_demo.py::test_ok"]},
+    {"req_id": "REQ-02.1", "status": "VERIFIED", "implementation_refs": ["src/app/modules/demo/domain/services.py:1-2"], "test_refs": ["tests/test_demo.py::test_ok"]},
+    {"req_id": "REQ-SEC-01.1", "status": "VERIFIED", "implementation_refs": ["src/app/modules/demo/domain/services.py:1-2"], "test_refs": ["tests/test_demo.py::test_ok"]}
+  ],
+  "findings": [
+    {"id": "AGY-FUNC-001", "dimension": "FUNCTIONAL_SPEC", "severity": "LOW", "related_req_or_rule": "REQ-01.1", "file": "src/app/modules/demo/domain/services.py", "lines": "1-2", "title": "Nombre poco descriptivo", "evidence": "La función se llama total.", "remediation_instruction": "Renombrar a total_montos."}
+  ],
+  "qa_report_markdown": "# QA\n\nSin interfaz web en esta Feature."
+}

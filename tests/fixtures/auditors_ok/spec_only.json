@@ -1,0 +1,5 @@
+{
+  "findings": [
+    {"id": "AGY-SPEC-001", "dimension": "FUNCTIONAL_SPEC", "severity": "MEDIUM", "related_req_or_rule": "REQ-01.2", "file": ".kiro/specs/FEAT-001-demo/requirements.md", "lines": "8", "title": "Falta el formato del error", "evidence": "REQ-01.2 no indica el cuerpo del 422.", "remediation_instruction": "Referenciar el formato ProblemDetails."}
+  ]
+}

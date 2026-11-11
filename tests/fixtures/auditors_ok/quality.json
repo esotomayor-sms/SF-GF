@@ -1,0 +1,7 @@
+{
+  "pbt_properties": [
+    {"prop_id": "PROP-01", "status": "VERIFIED", "test_refs": ["tests/properties/test_demo_pbt.py::test_prop_01"]},
+    {"prop_id": "PROP-02", "status": "VERIFIED", "test_refs": ["tests/properties/test_demo_pbt.py::test_prop_02"]}
+  ],
+  "findings": []
+}

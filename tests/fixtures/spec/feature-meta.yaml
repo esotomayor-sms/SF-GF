@@ -1,0 +1,13 @@
+# Manifiesto de prueba
+feature_id: "FEAT-001"
+slug: "demo"
+lifecycle:
+  status: "INDEPENDENT_VALIDATION"   # estado de prueba
+  spec_version: "1.0.0"
+  gate_2_antigravity_validation:
+    verdict: "PENDING"
+    attempts: 0
+    last_evaluated_commit: ""
+    last_report_path: ""
+telemetry:
+  completed_validation_at: null

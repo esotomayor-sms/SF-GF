@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sfgf-gatekeeper/validation-report.schema.json",
+  "title": "SF-GF Gate 2 - Validation Report",
+  "description": "Contrato de salida del Gatekeeper clean-room (versión 1.1 del piloto).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "feature_id", "spec_version", "evaluated_commit", "timestamp",
+    "validator_engine", "gatekeeper_version", "mode", "pre_flight_checks_passed",
+    "pre_flight_results", "verdict", "summary", "requirements_traceability",
+    "pbt_properties", "findings"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.1" },
+    "feature_id": { "type": "string", "pattern": "^(FEAT|BUG)-\\d{3}$" },
+    "spec_version": { "type": "string" },
+    "evaluated_commit": { "type": "string", "minLength": 1 },
+    "timestamp": { "type": "string" },
+    "validator_engine": { "type": "string" },
+    "gatekeeper_version": { "type": "string" },
+    "mode": { "enum": ["full", "spec-only"] },
+    "pre_flight_checks_passed": { "type": "boolean" },
+    "pre_flight_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label", "status", "exit_code", "duration_s"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "status": { "enum": ["PASS", "FAIL", "ERROR"] },
+          "exit_code": { "type": ["integer", "null"] },
+          "duration_s": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "verdict": { "enum": ["APPROVED", "REJECTED"] },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ears_requirements_total", "ears_requirements_verified",
+        "ears_requirements_missing_or_partial", "pbt_properties_total",
+        "pbt_properties_verified", "critical_count", "high_count", "medium_count",
+        "low_count", "auditor_errors"
+      ],
+      "properties": {
+        "ears_requirements_total": { "type": "integer", "minimum": 0 },
+        "ears_requirements_verified": { "type": "integer", "minimum": 0 },
+        "ears_requirements_missing_or_partial": { "type": "integer", "minimum": 0 },
+        "pbt_properties_total": { "type": "integer", "minimum": 0 },
+        "pbt_properties_verified": { "type": "integer", "minimum": 0 },
+        "critical_count": { "type": "integer", "minimum": 0 },
+        "high_count": { "type": "integer", "minimum": 0 },
+        "medium_count": { "type": "integer", "minimum": 0 },
+        "low_count": { "type": "integer", "minimum": 0 },
+        "auditor_errors": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "requirements_traceability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["req_id", "status", "implementation_refs", "test_refs"],
+        "properties": {
+          "req_id": { "type": "string", "pattern": "^REQ-(?:[A-Z]+-)?\\d{2}(?:\\.\\d+)?$" },
+          "status": { "enum": ["VERIFIED", "PARTIAL", "MISSING"] },
+          "implementation_refs": { "type": "array", "items": { "type": "string" } },
+          "test_refs": { "type": "array", "items": { "type": "string" } },
+          "gap_description": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "pbt_properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["prop_id", "status", "test_refs"],
+        "properties": {
+          "prop_id": { "type": "string", "pattern": "^PROP-\\d{2}$" },
+          "status": { "enum": ["VERIFIED", "WEAK", "MISSING"] },
+          "test_refs": { "type": "array", "items": { "type": "string" } },
+          "notes": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id", "dimension", "severity", "related_req_or_rule", "file", "title",
+          "evidence", "remediation_instruction"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-\\d{3}$" },
+          "dimension": { "enum": ["FUNCTIONAL_SPEC", "QUALITY_ARCH", "SECURITY", "PREFLIGHT", "GATEKEEPER"] },
+          "severity": { "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+          "related_req_or_rule": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "lines": { "type": ["string", "null"] },
+          "title": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "string", "minLength": 1 },
+          "remediation_instruction": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
