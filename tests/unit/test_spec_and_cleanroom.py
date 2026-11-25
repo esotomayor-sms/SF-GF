@@ -68,3 +68,26 @@ def test_spec_only_cleanroom_has_no_code(workspace: Path, tmp_path: Path) -> Non
     )
     assert not (room / "src").exists()
     assert (room / ".kiro/steering/tech.md").is_file()
+
+
+def test_cleanroom_copia_el_readme_que_declara_pyproject(workspace: Path, tmp_path: Path) -> None:
+    """Sin el `readme` declarado, `uv run` no puede construir el proyecto en el clean-room."""
+    (workspace / "pyproject.toml").write_text(
+        "[project]\nname='demo'\nreadme = 'LEEME.md'\n", encoding="utf-8"
+    )
+    (workspace / "LEEME.md").write_text("# demo", encoding="utf-8")
+    (workspace / "OTRO.md").write_text("prosa del constructor", encoding="utf-8")
+    spec = workspace / ".kiro" / "specs" / "FEAT-001-demo"
+    room = build_cleanroom(workspace, spec, tmp_path / "room")
+    assert (room / "LEEME.md").is_file()
+    assert not (room / "OTRO.md").exists()
+
+
+def test_cleanroom_ignora_readme_fuera_del_workspace(workspace: Path, tmp_path: Path) -> None:
+    (workspace / "pyproject.toml").write_text(
+        "[project]\nname='demo'\nreadme = '../secreto.md'\n", encoding="utf-8"
+    )
+    (tmp_path / "secreto.md").write_text("no copiar", encoding="utf-8")
+    spec = workspace / ".kiro" / "specs" / "FEAT-001-demo"
+    room = build_cleanroom(workspace, spec, tmp_path / "room")
+    assert not any(p.name == "secreto.md" for p in room.rglob("*"))

@@ -7,6 +7,7 @@ archivo nuevo del constructor (progreso, resúmenes, revisiones) queda afuera po
 from __future__ import annotations
 
 import shutil
+import tomllib
 from pathlib import Path
 
 # Rutas relativas a la raíz del producto que el auditor puede ver.
@@ -75,6 +76,27 @@ def _copy(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
+def _declared_readme(workspace: Path) -> Path | None:
+    """Ruta relativa del `readme` que declara `pyproject.toml` (lo necesita el build del
+    proyecto para que los auditores puedan ejecutar los tests). Solo dentro del workspace."""
+    pyproject = workspace / "pyproject.toml"
+    if not pyproject.is_file():
+        return None
+    try:
+        project = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {})
+    except tomllib.TOMLDecodeError:
+        return None
+    readme = project.get("readme")
+    if isinstance(readme, dict):
+        readme = readme.get("file")
+    if not isinstance(readme, str):
+        return None
+    candidate = (workspace / readme).resolve()
+    if not candidate.is_file() or not candidate.is_relative_to(workspace):
+        return None
+    return candidate.relative_to(workspace)
+
+
 def build_cleanroom(
     workspace: Path,
     spec_dir: Path,
@@ -90,6 +112,11 @@ def build_cleanroom(
         if not include_code and rel not in (".kiro/steering",):
             continue
         _copy(workspace / rel, destination / rel)
+
+    if include_code:
+        readme = _declared_readme(workspace)
+        if readme is not None:
+            _copy(workspace / readme, destination / readme)
 
     spec_rel = spec_dir.relative_to(workspace)
     for name in SPEC_CONTRACT_FILES:
