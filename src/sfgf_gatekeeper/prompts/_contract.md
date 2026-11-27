@@ -11,6 +11,12 @@
    - `MEDIUM`: problema real sin impacto inmediato en el contrato.
    - `LOW`: mejora menor u observación.
 
+## Lecciones del ciclo de prueba (gestion-notebooks, nov. 2026)
+
+7. **Referencias verificables**: cada `test_refs` va como `ruta/al/test.py::nombre_del_test` y cada `implementation_refs` como `ruta:líneas`, y todas tienen que existir en el clean-room. Antes de aceptar un veredicto, el proceso las verifica por script: una referencia inexistente invalida el reporte.
+8. **Estrategia vs. dominio declarado**: una propiedad cuya estrategia `@given` cubre un rango más estrecho que el declarado en `design.md` (fechas, longitudes, zonas horarias, roles) es `WEAK`, aunque la invariante sea correcta.
+9. **Intentos posteriores al primero**: verificá el diff de la remediación y volvé a ejecutar los tests afectados. No reutilices el veredicto del intento anterior sin revisarlo.
+
 ## Formato de un hallazgo (obligatorio)
 
 ```json
