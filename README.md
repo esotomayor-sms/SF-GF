@@ -55,7 +55,11 @@ Según el SDK: `GEMINI_API_KEY`, o Vertex con `GOOGLE_GENAI_USE_VERTEXAI=True`, 
 
 La regla está en `verdict.py` como función pura y tiene tests de propiedades (`tests/properties/`).
 
-## Pendiente de verificar con el SDK real
+## Verificado contra el SDK real (firmas, sin credenciales)
+
+Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `LocalAgentConfig(model=, workspaces=, policies=, capabilities=, system_instructions=)`, `CapabilitiesConfig(enabled_tools=, enable_subagents=)`, `policy.allow(tool, *, when=)`, `policy.deny_all()` y `policy.workspace_only(workspaces)`, y los nombres de herramientas que usan las políticas (`view_file`, `list_directory`, `find_file`, `search_directory`, `run_command`, `finish`). El SDK también ofrece `response_schema` (salida estructurada) y `budget_config` (tope de costo), que todavía no se usan.
+
+## Pendiente de verificar con el SDK real (en ejecución, requiere clave)
 
 - Que `policy.allow(..., when=...)` y `policy.workspace_only(...)` se comporten como se espera con los nombres de herramientas actuales (`view_file`, `list_directory`, `find_file`, `search_directory`, `run_command`).
 - El parámetro `model` de `LocalAgentConfig` (solo se usa si se pasa `--model`).
