@@ -83,3 +83,31 @@ def test_architecture_allows_clean_code(tmp_path: Path) -> None:
     _module(tmp_path, "domain", "from dataclasses import dataclass\n")
     _module(tmp_path, "application", "from ..domain.x import y\n")
     assert check_architecture(tmp_path) == []
+
+
+def test_la_evidencia_conserva_los_tests_fallidos_aunque_la_salida_sea_larga() -> None:
+    """Con una tabla de cobertura larga al final, los FAILED quedaban fuera de los últimos 2000
+    caracteres (ciclo de prueba gestion-notebooks, Gate 2 de FEAT-004)."""
+    from sfgf_gatekeeper.preflight import _finding
+
+    salida = (
+        "..F.\n"
+        "=========================== short test summary info ============================\n"
+        "FAILED tests/properties/test_x.py::test_prop04[sqlite] - assert 2 == 1\n"
+        "ERROR tests/integration/test_y.py::test_z - RuntimeError\n"
+        + "".join(f"src/paquete/modulo_{i}.py    10   0   100%\n" for i in range(400))
+        + "2 failed, 442 passed in 1359.71s\n"
+    )
+    evidencia = _finding("tests", "Tests", salida, "x").evidence
+    assert "FAILED tests/properties/test_x.py::test_prop04[sqlite]" in evidencia
+    assert "ERROR tests/integration/test_y.py::test_z" in evidencia
+    assert "2 failed, 442 passed" in evidencia
+    assert len(evidencia) <= 4000
+
+
+def test_la_evidencia_sin_fallos_reconocibles_sigue_siendo_la_cola() -> None:
+    from sfgf_gatekeeper.preflight import _finding
+
+    salida = "x" * 5000 + "final"
+    evidencia = _finding("ruff", "Lint", salida, "x").evidence
+    assert evidencia.endswith("final") and len(evidencia) == 2000

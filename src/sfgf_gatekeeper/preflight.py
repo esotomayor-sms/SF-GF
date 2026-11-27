@@ -95,6 +95,26 @@ PROFILES: dict[str, tuple[Check, ...]] = {
 }
 
 
+_COLA = 2000
+_MAX_LINEAS_DE_FALLO = 10
+_MARCAS_DE_FALLO = ("FAILED ", "ERROR ", "Falsifying example", "Failing test case")
+
+
+def _evidencia(salida: str) -> str:
+    """Cola de la salida, precedida de las líneas que nombran fallos: sin esto, una tabla de
+    cobertura larga deja los `FAILED` de pytest fuera de la evidencia."""
+    cola = salida[-_COLA:]
+    fallos = [
+        linea
+        for linea in salida.splitlines()
+        if linea.startswith(_MARCAS_DE_FALLO) and linea not in cola
+    ][:_MAX_LINEAS_DE_FALLO]
+    if not fallos:
+        return cola
+    resumen = "\n".join(linea[:200] for linea in fallos)
+    return f"Fallos detectados:\n{resumen}\n…\n{cola}"
+
+
 def _finding(key: str, label: str, evidence: str, remediation: str) -> Finding:
     return Finding(
         id=f"PREFLIGHT-{key.upper()}-001",
@@ -104,7 +124,7 @@ def _finding(key: str, label: str, evidence: str, remediation: str) -> Finding:
         file="workspace",
         lines=None,
         title=f"Falla en el check determinista: {label}",
-        evidence=evidence[-2000:] or "(sin salida)",
+        evidence=_evidencia(evidence) or "(sin salida)",
         remediation_instruction=remediation,
     )
 
