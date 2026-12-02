@@ -6,8 +6,11 @@ archivo nuevo del constructor (progreso, resúmenes, revisiones) queda afuera po
 
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
 import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Rutas relativas a la raíz del producto que el auditor puede ver.
@@ -133,3 +136,77 @@ def build_cleanroom(
     if leaked:
         raise CleanroomError(f"Archivos prohibidos en el clean-room: {', '.join(sorted(leaked))}")
     return destination
+
+
+# --- Integridad: un auditor no puede modificar lo que audita -------------------------------------
+#
+# Se toma una huella del clean-room antes de los auditores y otra después. La garantía de solo
+# lectura descansa en las políticas del SDK de Antigravity; con otro backend (por ejemplo auditores
+# de OpenCode con un agente que puede escribir) nada impedía que cambiaran el código, los tests o el
+# contrato. Esta comprobación no depende del backend.
+#
+# Los auditores ejecutan `uv run pytest` ADENTRO del clean-room, y eso genera cachés, cobertura y
+# hasta reescribe `uv.lock`. Esas escrituras son legítimas y no cuentan; si contaran, todo Gate
+# daría REJECTED. Cuenta todo lo demás: código, tests, steering, contrato, configuración.
+
+_GENERADOS_DIR = _IGNORED_NAMES | {"htmlcov"}
+_GENERADOS_ARCHIVO = {".coverage", "coverage.xml", "junit.xml", "uv.lock"}
+
+
+def _es_generado(nombre: str) -> bool:
+    return (
+        nombre in _GENERADOS_ARCHIVO or nombre.startswith(".coverage.") or nombre.endswith(".pyc")
+    )
+
+
+def _huella_archivo(ruta: Path) -> str:
+    if ruta.is_symlink():
+        return f"symlink:{os.readlink(ruta)}"  # no se sigue: el destino puede estar fuera
+    try:
+        return hashlib.sha256(ruta.read_bytes()).hexdigest()
+    except OSError:
+        return "ilegible"
+
+
+def snapshot(root: Path) -> dict[str, str]:
+    """Huella (ruta relativa → sha256) de todo lo que cuenta en el clean-room."""
+    huellas: dict[str, str] = {}
+    for carpeta, subcarpetas, archivos in os.walk(root, followlinks=False):
+        subcarpetas[:] = sorted(d for d in subcarpetas if d not in _GENERADOS_DIR)
+        base = Path(carpeta)
+        for nombre in sorted(archivos):
+            if _es_generado(nombre):
+                continue
+            ruta = base / nombre
+            huellas[ruta.relative_to(root).as_posix()] = _huella_archivo(ruta)
+        for nombre in subcarpetas:  # un symlink a una carpeta aparece como subcarpeta
+            ruta = base / nombre
+            if ruta.is_symlink():
+                huellas[ruta.relative_to(root).as_posix()] = _huella_archivo(ruta)
+    return huellas
+
+
+def digest(huellas: dict[str, str]) -> str:
+    """Resumen único del clean-room: no depende del orden en que se crearon los archivos."""
+    resumen = hashlib.sha256()
+    for ruta in sorted(huellas):
+        resumen.update(f"{ruta}\0{huellas[ruta]}\n".encode())
+    return resumen.hexdigest()
+
+
+@dataclass
+class Cambios:
+    modificados: list[str] = field(default_factory=list)
+    agregados: list[str] = field(default_factory=list)
+    borrados: list[str] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.modificados or self.agregados or self.borrados)
+
+
+def compare_snapshots(antes: dict[str, str], despues: dict[str, str]) -> Cambios:
+    return Cambios(
+        modificados=sorted(r for r in antes.keys() & despues.keys() if antes[r] != despues[r]),
+        agregados=sorted(despues.keys() - antes.keys()),
+        borrados=sorted(antes.keys() - despues.keys()),
+    )

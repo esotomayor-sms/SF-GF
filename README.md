@@ -51,6 +51,13 @@ siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una 
 bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
 `feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
 
+**Integridad del clean-room.** Se toma una huella (sha256 por archivo) del clean-room antes de lanzar
+los auditores y otra después. Si difiere, el veredicto es `REJECTED` con un hallazgo `GK-INTEGRITY`
+`CRITICAL`, con cualquier backend: la garantía de solo lectura ya no depende solo de las políticas
+del SDK (los auditores de OpenCode usaron un agente que puede escribir). No cuentan las cachés, la
+cobertura ni `uv.lock`, que los auditores generan legítimamente al ejecutar `uv run pytest` dentro del
+clean-room; sí cuentan el código, los tests, el steering y el contrato.
+
 ### Credenciales de Antigravity
 Según el SDK: `GEMINI_API_KEY`, o Vertex con `GOOGLE_GENAI_USE_VERTEXAI=True`, `GOOGLE_CLOUD_PROJECT` y `GOOGLE_CLOUD_LOCATION` (ADC). En CI se recomienda Workload Identity en lugar de claves.
 

@@ -13,7 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from .backends import AuditorBackend, AuditorRequest, run_auditor
-from .cleanroom import CleanroomError, build_cleanroom
+from .cleanroom import (
+    CleanroomError,
+    build_cleanroom,
+    compare_snapshots,
+    digest,
+    snapshot,
+)
 from .meta import Identidad, MetaError, leer_identidad, update_feature_meta
 from .models import (
     Dimension,
@@ -204,6 +210,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                     process_findings=[*process, _cleanroom(exc)],
                 )
             else:
+                antes = snapshot(room)
                 spec_out = await _guarded(
                     run_auditor(
                         cfg.backend,
@@ -219,6 +226,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                     "spec_only",
                     errors,
                 )
+                if integridad := _integridad(room, antes):
+                    process.append(integridad)
                 inputs = GateInputs(
                     mode=cfg.mode,
                     expected_requirements=reqs,
@@ -254,6 +263,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                         process_findings=[*process, _cleanroom(exc)],
                     )
                 else:
+                    antes = snapshot(room)
 
                     def req(dim: Dimension, name: str, prompt: str) -> AuditorRequest:
                         return AuditorRequest(dim, name, _prompt(prompt), task, room)
@@ -298,6 +308,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                         ),
                     )
                     qa_markdown = functional.qa_report_markdown if functional else None
+                    if integridad := _integridad(room, antes):
+                        process.append(integridad)
                     inputs = GateInputs(
                         mode=cfg.mode,
                         expected_requirements=reqs,
@@ -339,6 +351,44 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
             new_status = None
     return GateResult(
         report=report, exit_code=0 if report["verdict"] == "APPROVED" else 1, new_status=new_status
+    )
+
+
+_MAX_NOMBRES = 8
+
+
+def _lista(nombres: list[str]) -> str:
+    visibles = ", ".join(nombres[:_MAX_NOMBRES])
+    resto = len(nombres) - _MAX_NOMBRES
+    return visibles + (f" (+{resto} más)" if resto > 0 else "")
+
+
+def _integridad(room: Path, antes: dict[str, str]) -> ProcessFinding | None:
+    """Compara el clean-room con la huella previa a los auditores; `None` si no cambió nada."""
+    despues = snapshot(room)
+    cambios = compare_snapshots(antes, despues)
+    if not cambios:
+        return None
+    partes = [
+        f"{len(lista)} {etiqueta}: {_lista(lista)}"
+        for etiqueta, lista in (
+            ("modificados", cambios.modificados),
+            ("agregados", cambios.agregados),
+            ("borrados", cambios.borrados),
+        )
+        if lista
+    ]
+    evidencia = (
+        f"El clean-room cambió mientras corrían los auditores (sha256 antes {digest(antes)[:16]}, "
+        f"después {digest(despues)[:16]}). " + "; ".join(partes)
+    )
+    return ProcessFinding(
+        "GK-INTEGRITY",
+        "cleanroom",
+        "Un auditor modificó el clean-room",
+        evidencia[:1400],
+        "Ejecutar los auditores con un backend de solo lectura. El veredicto de una auditoría "
+        "sobre un árbol que cambió durante la corrida no es confiable.",
     )
 
 
