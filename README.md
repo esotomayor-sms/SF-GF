@@ -51,6 +51,17 @@ siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una 
 bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
 `feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
 
+**Referencias verificadas.** Después de los auditores, el Gatekeeper comprueba contra el clean-room cada
+`implementation_refs` (el archivo existe y el rango de líneas es válido) y cada `test_refs` (el test está
+definido en ese archivo, por AST). Una referencia inexistente, o una cláusula `VERIFIED` sin ninguna
+referencia, genera un hallazgo `GK-REFS` HIGH: el veredicto no puede ser `APPROVED`. Es una comprobación
+de existencia, no de que la referencia pruebe lo que el auditor dice (eso sigue siendo juicio suyo).
+
+**Comandos permitidos a los auditores:** solo `uv run pytest`, `uv run python -m pytest` y `agent-browser`.
+`git` se quitó: el clean-room no tiene `.git` y `git diff --no-index <ruta> <ruta>` lee cualquier archivo
+del runner. Siguen sin restringirse `-c`, `-p` y `--rootdir` de pytest (cargan configuración o código
+arbitrario): pendiente de la corrida real con el SDK.
+
 **Integridad del clean-room.** Se toma una huella (sha256 por archivo) del clean-room antes de lanzar
 los auditores y otra después. Si difiere, el veredicto es `REJECTED` con un hallazgo `GK-INTEGRITY`
 `CRITICAL`, con cualquier backend: la garantía de solo lectura ya no depende solo de las políticas
