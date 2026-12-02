@@ -27,9 +27,11 @@ from .models import (
     Mode,
     QualityOutput,
     SecurityOutput,
+    Severity,
     SpecOnlyOutput,
 )
 from .preflight import Check, PreflightResult, run_preflight, skipped_preflight
+from .refs import RefError, verify_refs
 from .report import build_failure_report, build_report, validate_report, write_outputs
 from .spec import extract_property_ids, extract_requirement_ids
 from .verdict import GateInputs, ProcessFinding, evaluate
@@ -310,6 +312,12 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                     qa_markdown = functional.qa_report_markdown if functional else None
                     if integridad := _integridad(room, antes):
                         process.append(integridad)
+                    if errores_refs := verify_refs(
+                        room,
+                        functional.requirements_traceability if functional else [],
+                        quality.pbt_properties if quality else [],
+                    ):
+                        process.append(_referencias(errores_refs))
                     inputs = GateInputs(
                         mode=cfg.mode,
                         expected_requirements=reqs,
@@ -389,6 +397,19 @@ def _integridad(room: Path, antes: dict[str, str]) -> ProcessFinding | None:
         evidencia[:1400],
         "Ejecutar los auditores con un backend de solo lectura. El veredicto de una auditoría "
         "sobre un árbol que cambió durante la corrida no es confiable.",
+    )
+
+
+def _referencias(errores: list[RefError]) -> ProcessFinding:
+    detalle = "; ".join(f"{e.donde}: {e.detalle}" for e in errores)
+    return ProcessFinding(
+        "GK-REFS",
+        "referencias",
+        "Referencias de los auditores que no existen en el clean-room",
+        f"{len(errores)} con referencias inexistentes. {detalle}"[:1400],
+        "Un veredicto sin evidencia verificable no es confiable: volver a ejecutar los auditores. "
+        "Si el auditor cita archivos que existen, revisar que el clean-room los incluya.",
+        severity=Severity.HIGH,
     )
 
 

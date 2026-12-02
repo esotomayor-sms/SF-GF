@@ -40,5 +40,12 @@ def workspace(tmp_path: Path) -> Path:
     (root / "tests" / "test_demo.py").write_text(
         "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
     )
+    # Lo que citan los auditores grabados (`quality.json`) tiene que existir: ahora se verifica.
+    (root / "tests" / "properties").mkdir()
+    (root / "tests" / "properties" / "test_demo_pbt.py").write_text(
+        "def test_prop_01() -> None:\n    assert True\n\n\n"
+        "def test_prop_02() -> None:\n    assert True\n",
+        encoding="utf-8",
+    )
     (root / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
     return root

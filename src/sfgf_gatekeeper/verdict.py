@@ -35,13 +35,14 @@ BLOCKING = (Severity.CRITICAL, Severity.HIGH)
 
 @dataclass(frozen=True)
 class ProcessFinding:
-    """Falla del proceso del Gate (no del código auditado). Siempre es CRITICAL."""
+    """Falla del proceso del Gate (no del código auditado). CRITICAL salvo que se indique."""
 
-    prefix: str  # GK-CLEANROOM, GK-META, GK-INTERNAL
+    prefix: str  # GK-CLEANROOM, GK-META, GK-INTEGRITY, GK-REFS, GK-INTERNAL
     rule: str
     title: str
     evidence: str
     remediation: str
+    severity: Severity = Severity.CRITICAL
 
 
 @dataclass
@@ -226,7 +227,7 @@ def evaluate(inputs: GateInputs) -> GateOutcome:
             _gk(
                 ids,
                 pf.prefix,
-                Severity.CRITICAL,
+                pf.severity,
                 pf.rule,
                 pf.title,
                 pf.evidence,
