@@ -13,7 +13,7 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 | A3 Capacidades por defecto del SDK | Herramientas y políticas **explícitas**: solo lectura, shell con lista blanca, workspace limitado al clean-room |
 | A4 Juez y parte / contaminación de contexto | Corre en CI; los auditores reciben una copia por **lista blanca** (sin progreso, resúmenes ni revisiones del constructor) |
 | B1 Pre-flight incompleto, sin abortar | Ruff, formato, mypy, arquitectura, tests con cobertura, bandit, pip-audit; si falla, no se invoca a los auditores |
-| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.1 |
+| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.2 |
 | B3 PARTIAL/MISSING sin hallazgo | Genera hallazgo `CRITICAL` (`GK-TRACE-*`); propiedad PBT débil o faltante genera `HIGH` (`GK-PROP-*`) |
 | B4 `--mode spec-only` inexistente | Implementado (auditoría del spec antes del Gate 1) |
 | B5 `evaluated_commit: "HEAD"` | SHA real (`git rev-parse HEAD`) o `--commit` |
@@ -41,6 +41,15 @@ uv run sfgf-gatekeeper run \
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
 
 Códigos de salida: `0` APPROVED · `1` REJECTED · `2` error de uso o configuración.
+
+**Falla cerrado.** Una falla del propio Gate (clean-room que no se arma, `feature-meta.yaml` ilegible
+o que no se puede actualizar, un chequeo que lanza, un auditor que revienta, un error interno) termina
+en un reporte `REJECTED` con un hallazgo `CRITICAL` (`GK-CLEANROOM`, `GK-META`, `GK-AUDITOR`,
+`GK-INTERNAL` o `PREFLIGHT-*`) y código `1`; nunca en un traceback ni en un reporte `APPROVED`. Si ni
+siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una falla interna
+(`GK-INTERNAL`) no cuenta como intento del constructor. Un `feature-meta.yaml` sin `lifecycle` o sin el
+bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
+`feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
 
 ### Credenciales de Antigravity
 Según el SDK: `GEMINI_API_KEY`, o Vertex con `GOOGLE_GENAI_USE_VERTEXAI=True`, `GOOGLE_CLOUD_PROJECT` y `GOOGLE_CLOUD_LOCATION` (ADC). En CI se recomienda Workload Identity en lugar de claves.
