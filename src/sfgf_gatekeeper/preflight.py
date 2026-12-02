@@ -135,7 +135,23 @@ def run_preflight(workspace: Path, checks: tuple[Check, ...]) -> PreflightResult
     for check in checks:
         start = time.monotonic()
         if isinstance(check, PythonCheck):
-            errors = check.func(workspace)
+            try:
+                errors = check.func(workspace)
+            except Exception as exc:  # un chequeo que lanza cuenta como fallido, no tumba el Gate
+                result.passed = False
+                result.findings.append(
+                    _finding(
+                        check.key,
+                        check.label,
+                        f"El chequeo lanzó {type(exc).__name__}: {exc}",
+                        "Corregir lo que impide ejecutar el chequeo (por ejemplo, un archivo con "
+                        "error de sintaxis). Un chequeo que no corre cuenta como fallido.",
+                    )
+                )
+                result.results.append(
+                    CheckResult(check.key, check.label, "ERROR", None, time.monotonic() - start)
+                )
+                continue
             status = "PASS" if not errors else "FAIL"
             if errors:
                 result.findings.append(
@@ -163,15 +179,20 @@ def run_preflight(workspace: Path, checks: tuple[Check, ...]) -> PreflightResult
                 check=False,
                 env=env,
             )
-        except FileNotFoundError:
+        except OSError as exc:  # no está instalada, no tiene permiso de ejecución, etc.
+            motivo = (
+                "Herramienta no disponible para ejecutar"
+                if isinstance(exc, FileNotFoundError)
+                else f"No se pudo ejecutar ({type(exc).__name__}: {exc})"
+            )
             result.passed = False
             result.findings.append(
                 _finding(
                     check.key,
                     check.label,
-                    f"Herramienta no disponible para ejecutar: {command}",
-                    "Instalar la herramienta en el entorno de CI. Un check que no corre cuenta "
-                    "como fallido.",
+                    f"{motivo}: {command}",
+                    "Instalar la herramienta o corregir sus permisos en el entorno de CI. Un "
+                    "check que no corre cuenta como fallido.",
                 )
             )
             result.results.append(

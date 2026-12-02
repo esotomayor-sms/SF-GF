@@ -5,6 +5,9 @@ El LLM aporta juicio (trazabilidad, hallazgos); esta función decide. Corrige A2
 - Requisito ausente, PARTIAL o MISSING genera un hallazgo CRITICAL.
 - Propiedad PBT faltante o débil genera un hallazgo HIGH.
 - Un auditor que falla o devuelve una salida inválida genera un hallazgo CRITICAL.
+- Una falla del propio proceso (clean-room que no se arma, `feature-meta.yaml` que no se puede
+  leer o actualizar, error interno) genera un hallazgo CRITICAL: el Gate no aprueba por una
+  falla propia.
 """
 
 from __future__ import annotations
@@ -30,6 +33,17 @@ from .preflight import PreflightResult
 BLOCKING = (Severity.CRITICAL, Severity.HIGH)
 
 
+@dataclass(frozen=True)
+class ProcessFinding:
+    """Falla del proceso del Gate (no del código auditado). Siempre es CRITICAL."""
+
+    prefix: str  # GK-CLEANROOM, GK-META, GK-INTERNAL
+    rule: str
+    title: str
+    evidence: str
+    remediation: str
+
+
 @dataclass
 class GateInputs:
     mode: Mode
@@ -42,6 +56,9 @@ class GateInputs:
     spec_only: SpecOnlyOutput | None = None
     auditor_errors: dict[str, str] = field(default_factory=dict)
     auditors_skipped: bool = False
+    # Por qué no corrieron los auditores cuando no fue por el pre-flight (texto de la trazabilidad).
+    skip_reason: str | None = None
+    process_findings: list[ProcessFinding] = field(default_factory=list)
 
 
 @dataclass
@@ -115,7 +132,7 @@ def _complete_traceability(inputs: GateInputs, ids: _Ids) -> tuple[list[TraceIte
                 TraceItem(
                     req_id=req_id,
                     status=TraceStatus.MISSING,
-                    gap_description="No evaluado: el pre-flight falló.",
+                    gap_description=inputs.skip_reason or "No evaluado: el pre-flight falló.",
                 )
             )
             continue
@@ -200,6 +217,20 @@ def evaluate(inputs: GateInputs) -> GateOutcome:
                 f"El auditor {name} no produjo una salida válida",
                 error,
                 "Revisar la ejecución del auditor; sin su dictamen el Gate no puede aprobar.",
+                file="gatekeeper",
+            )
+        )
+
+    for pf in inputs.process_findings:
+        findings.append(
+            _gk(
+                ids,
+                pf.prefix,
+                Severity.CRITICAL,
+                pf.rule,
+                pf.title,
+                pf.evidence,
+                pf.remediation,
                 file="gatekeeper",
             )
         )
