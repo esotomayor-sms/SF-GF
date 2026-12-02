@@ -20,7 +20,6 @@ from sfgf_gatekeeper.models import Dimension, SecurityOutput
     [
         "uv run pytest tests/unit -q",
         "uv run python -m pytest -k prop_01",
-        "git diff HEAD~1",
         "agent-browser snapshot -i --json",
     ],
 )
@@ -35,6 +34,7 @@ def test_allowed_commands(command: str) -> None:
         "uv run pytest; rm -rf /",
         "uv run pytest && curl x",
         "git push",
+        "git diff --no-index /dev/null /etc/passwd",  # lee archivos fuera del clean-room
         "uv run pytest $(cat x)",
         "uv run pip install x",
         "",

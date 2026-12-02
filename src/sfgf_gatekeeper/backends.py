@@ -26,10 +26,9 @@ ALLOWED_COMMAND_PREFIXES: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "pytest"),
     ("uv", "run", "python", "-m", "pytest"),
     ("agent-browser",),
-    ("git", "log"),
-    ("git", "diff"),
-    ("git", "show"),
 )
+# `git` no está: el clean-room no tiene `.git` (`git log/show` no devuelven nada) y
+# `git diff --no-index <ruta> <ruta>` lee cualquier archivo del runner (verificado ejecutándolo).
 _SHELL_METACHARS = re.compile(r"[;&|<>`$\\\n]")
 _FENCED_JSON = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
 
