@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import subprocess
 import tempfile
 from collections.abc import Awaitable
@@ -11,11 +12,9 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from .backends import AuditorBackend, AuditorError, AuditorRequest, run_auditor
-from .cleanroom import build_cleanroom
-from .meta import update_feature_meta
+from .backends import AuditorBackend, AuditorRequest, run_auditor
+from .cleanroom import CleanroomError, build_cleanroom
+from .meta import Identidad, MetaError, leer_identidad, update_feature_meta
 from .models import (
     Dimension,
     FunctionalOutput,
@@ -25,9 +24,12 @@ from .models import (
     SpecOnlyOutput,
 )
 from .preflight import Check, PreflightResult, run_preflight, skipped_preflight
-from .report import build_report, validate_report, write_outputs
+from .report import build_failure_report, build_report, validate_report, write_outputs
 from .spec import extract_property_ids, extract_requirement_ids
-from .verdict import GateInputs, evaluate
+from .verdict import GateInputs, ProcessFinding, evaluate
+
+log = logging.getLogger(__name__)
+_MAX_DETALLE = 500
 
 
 @dataclass
@@ -89,23 +91,90 @@ def _task(
     )
 
 
+def _detalle(exc: BaseException) -> str:
+    """`Tipo: mensaje`, acotado: va al reporte y no debe llevar el traceback."""
+    return f"{type(exc).__name__}: {exc}"[:_MAX_DETALLE]
+
+
 async def _guarded[T](coro: Awaitable[T], name: str, errors: dict[str, str]) -> T | None:
+    """Un auditor que falla por CUALQUIER motivo es un error de auditor, no una caída del Gate."""
     try:
         return await coro
-    except AuditorError as exc:
-        errors[name] = str(exc)
+    except Exception as exc:  # el SDK, la red o un timeout no pueden tumbar el Gate
+        log.warning("el auditor %s falló: %s", name, _detalle(exc))
+        errors[name] = _detalle(exc)
         return None
 
 
+def _problemas_de_identidad(identidad: Identidad) -> list[ProcessFinding]:
+    return [
+        ProcessFinding(
+            "GK-META",
+            "feature-meta.yaml",
+            "feature-meta.yaml incompleto o inválido",
+            problema,
+            "Corregir feature-meta.yaml (mapa YAML con feature_id válido) y volver a ejecutar.",
+        )
+        for problema in identidad.problemas
+    ]
+
+
+def _reporte(
+    cfg: GateConfig,
+    inputs: GateInputs,
+    identidad: Identidad,
+    commit: str,
+    preflight: PreflightResult | None,
+    qa_markdown: str | None,
+) -> dict[str, Any]:
+    outcome = evaluate(inputs)
+    report = build_report(
+        outcome=outcome,
+        feature_id=identidad.feature_id,
+        spec_version=identidad.spec_version,
+        commit=commit,
+        mode=cfg.mode,
+        preflight=preflight,
+        engine=cfg.engine,
+    )
+    validate_report(report)
+    write_outputs(report, cfg.output_dir, qa_markdown)
+    return report
+
+
 async def run_gate(cfg: GateConfig) -> GateResult:
+    """Ejecuta el Gate. Falla cerrado: ante cualquier falla propia, el resultado es REJECTED.
+
+    Antes, una excepción (un `feature-meta.yaml` incompleto, un chequeo que lanza, un auditor que
+    revienta con algo que no es `AuditorError`) escapaba sin reporte o dejaba escrito un reporte
+    APPROVED con código de salida 1.
+    """
+    identidad = leer_identidad(cfg.spec_dir.resolve())
+    try:
+        return await _ejecutar(cfg, identidad)
+    except Exception as exc:
+        log.exception("falla interna del Gatekeeper")
+        report = build_failure_report(
+            feature_id=identidad.feature_id,
+            spec_version=identidad.spec_version,
+            commit=cfg.commit or _git_commit(cfg.workspace),
+            mode=cfg.mode,
+            engine=cfg.engine,
+            prefix="GK-INTERNAL",
+            title="Falla interna del Gatekeeper",
+            evidence=_detalle(exc),
+            remediation="Es un defecto del Gatekeeper, no del código auditado: reportarlo. No "
+            "consume un intento del constructor.",
+        )
+        validate_report(report)
+        write_outputs(report, cfg.output_dir, None)
+        return GateResult(report=report, exit_code=1, new_status=None)
+
+
+async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
     workspace = cfg.workspace.resolve()
     spec_dir = cfg.spec_dir.resolve()
     meta_path = spec_dir / "feature-meta.yaml"
-    meta: dict[str, Any] = (
-        yaml.safe_load(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
-    )
-    feature_id = str(meta.get("feature_id") or spec_dir.name[:8])
-    spec_version = str((meta.get("lifecycle") or {}).get("spec_version") or "0.0.0")
     requirements = (spec_dir / "requirements.md").read_text(encoding="utf-8")
     design_path = spec_dir / "design.md"
     design = design_path.read_text(encoding="utf-8") if design_path.is_file() else ""
@@ -113,8 +182,9 @@ async def run_gate(cfg: GateConfig) -> GateResult:
     props = extract_property_ids(design)
     commit = cfg.commit or _git_commit(workspace)
     spec_rel = spec_dir.relative_to(workspace)
-    task = _task(feature_id, spec_rel, reqs, props, cfg.preview_url)
+    task = _task(identidad.feature_id, spec_rel, reqs, props, cfg.preview_url)
     errors: dict[str, str] = {}
+    process = _problemas_de_identidad(identidad)
 
     preflight: PreflightResult | None = None
     inputs: GateInputs
@@ -122,29 +192,41 @@ async def run_gate(cfg: GateConfig) -> GateResult:
 
     with tempfile.TemporaryDirectory(prefix="sfgf-cleanroom-") as tmp:
         if cfg.mode is Mode.SPEC_ONLY:
-            room = build_cleanroom(workspace, spec_dir, Path(tmp), include_code=False)
-            spec_out = await _guarded(
-                run_auditor(
-                    cfg.backend,
-                    AuditorRequest(
-                        Dimension.FUNCTIONAL_SPEC,
-                        "spec_only",
-                        _prompt("04_spec_only_auditor.md"),
-                        task,
-                        room,
+            try:
+                room = build_cleanroom(workspace, spec_dir, Path(tmp), include_code=False)
+            except CleanroomError as exc:
+                inputs = GateInputs(
+                    mode=cfg.mode,
+                    expected_requirements=reqs,
+                    expected_properties=props,
+                    auditors_skipped=True,
+                    skip_reason="No evaluado: no se pudo armar el clean-room.",
+                    process_findings=[*process, _cleanroom(exc)],
+                )
+            else:
+                spec_out = await _guarded(
+                    run_auditor(
+                        cfg.backend,
+                        AuditorRequest(
+                            Dimension.FUNCTIONAL_SPEC,
+                            "spec_only",
+                            _prompt("04_spec_only_auditor.md"),
+                            task,
+                            room,
+                        ),
+                        SpecOnlyOutput,
                     ),
-                    SpecOnlyOutput,
-                ),
-                "spec_only",
-                errors,
-            )
-            inputs = GateInputs(
-                mode=cfg.mode,
-                expected_requirements=reqs,
-                expected_properties=props,
-                spec_only=spec_out,
-                auditor_errors=errors,
-            )
+                    "spec_only",
+                    errors,
+                )
+                inputs = GateInputs(
+                    mode=cfg.mode,
+                    expected_requirements=reqs,
+                    expected_properties=props,
+                    spec_only=spec_out,
+                    auditor_errors=errors,
+                    process_findings=process,
+                )
         else:
             preflight = (
                 skipped_preflight() if cfg.skip_preflight else run_preflight(workspace, cfg.checks)
@@ -156,85 +238,125 @@ async def run_gate(cfg: GateConfig) -> GateResult:
                     expected_properties=props,
                     preflight=preflight,
                     auditors_skipped=True,
+                    process_findings=process,
                 )
             else:
-                room = build_cleanroom(workspace, spec_dir, Path(tmp))
+                try:
+                    room = build_cleanroom(workspace, spec_dir, Path(tmp))
+                except CleanroomError as exc:
+                    inputs = GateInputs(
+                        mode=cfg.mode,
+                        expected_requirements=reqs,
+                        expected_properties=props,
+                        preflight=preflight,
+                        auditors_skipped=True,
+                        skip_reason="No evaluado: no se pudo armar el clean-room.",
+                        process_findings=[*process, _cleanroom(exc)],
+                    )
+                else:
 
-                def req(dim: Dimension, name: str, prompt: str) -> AuditorRequest:
-                    return AuditorRequest(dim, name, _prompt(prompt), task, room)
+                    def req(dim: Dimension, name: str, prompt: str) -> AuditorRequest:
+                        return AuditorRequest(dim, name, _prompt(prompt), task, room)
 
-                functional, quality, security = await asyncio.gather(
-                    _guarded(
-                        run_auditor(
-                            cfg.backend,
-                            req(
-                                Dimension.FUNCTIONAL_SPEC,
-                                "functional",
-                                "01_functional_spec_auditor.md",
+                    functional, quality, security = await asyncio.gather(
+                        _guarded(
+                            run_auditor(
+                                cfg.backend,
+                                req(
+                                    Dimension.FUNCTIONAL_SPEC,
+                                    "functional",
+                                    "01_functional_spec_auditor.md",
+                                ),
+                                FunctionalOutput,
                             ),
-                            FunctionalOutput,
+                            "functional",
+                            errors,
                         ),
-                        "functional",
-                        errors,
-                    ),
-                    _guarded(
-                        run_auditor(
-                            cfg.backend,
-                            req(Dimension.QUALITY_ARCH, "quality", "02_quality_arch_auditor.md"),
-                            QualityOutput,
+                        _guarded(
+                            run_auditor(
+                                cfg.backend,
+                                req(
+                                    Dimension.QUALITY_ARCH, "quality", "02_quality_arch_auditor.md"
+                                ),
+                                QualityOutput,
+                            ),
+                            "quality",
+                            errors,
                         ),
-                        "quality",
-                        errors,
-                    ),
-                    _guarded(
-                        run_auditor(
-                            cfg.backend,
-                            req(Dimension.SECURITY, "security", "03_security_devsecops_auditor.md"),
-                            SecurityOutput,
+                        _guarded(
+                            run_auditor(
+                                cfg.backend,
+                                req(
+                                    Dimension.SECURITY,
+                                    "security",
+                                    "03_security_devsecops_auditor.md",
+                                ),
+                                SecurityOutput,
+                            ),
+                            "security",
+                            errors,
                         ),
-                        "security",
-                        errors,
-                    ),
-                )
-                qa_markdown = functional.qa_report_markdown if functional else None
-                inputs = GateInputs(
-                    mode=cfg.mode,
-                    expected_requirements=reqs,
-                    expected_properties=props,
-                    preflight=preflight,
-                    functional=functional,
-                    quality=quality,
-                    security=security,
-                    auditor_errors=errors,
-                )
+                    )
+                    qa_markdown = functional.qa_report_markdown if functional else None
+                    inputs = GateInputs(
+                        mode=cfg.mode,
+                        expected_requirements=reqs,
+                        expected_properties=props,
+                        preflight=preflight,
+                        functional=functional,
+                        quality=quality,
+                        security=security,
+                        auditor_errors=errors,
+                        process_findings=process,
+                    )
 
-    outcome = evaluate(inputs)
-    report = build_report(
-        outcome=outcome,
-        feature_id=feature_id,
-        spec_version=spec_version,
-        commit=commit,
-        mode=cfg.mode,
-        preflight=preflight,
-        engine=cfg.engine,
-    )
-    validate_report(report)
-    write_outputs(report, cfg.output_dir, qa_markdown)
+    report = _reporte(cfg, inputs, identidad, commit, preflight, qa_markdown)
 
     new_status: str | None = None
-    if cfg.update_meta and cfg.mode is Mode.FULL and meta_path.is_file():
-        rel_report = (
-            str((cfg.output_dir / "validation-report.json").resolve().relative_to(workspace))
-            if cfg.output_dir.resolve().is_relative_to(workspace)
-            else "validation-report.json"
-        )
-        new_status = update_feature_meta(
-            meta_path,
-            verdict=outcome.verdict,
-            commit=commit,
-            report_path=rel_report,
-            max_attempts=cfg.max_attempts,
-        )
+    # `identidad.legible` es falso si el meta no se pudo leer: ya figura como hallazgo y no se toca.
+    if cfg.update_meta and cfg.mode is Mode.FULL and meta_path.is_file() and identidad.legible:
+        try:
+            new_status = update_feature_meta(
+                meta_path,
+                verdict=report["verdict"],
+                commit=commit,
+                report_path=_ruta_del_reporte(cfg, workspace),
+                max_attempts=cfg.max_attempts,
+            )
+        except MetaError as exc:
+            # El reporte ya está escrito: se corrige antes de salir para que no diga APPROVED
+            # cuando el intento no pudo registrarse.
+            inputs.process_findings.append(
+                ProcessFinding(
+                    "GK-META",
+                    "feature-meta.yaml",
+                    "No se pudo registrar el intento en feature-meta.yaml",
+                    str(exc),
+                    "Corregir feature-meta.yaml y volver a ejecutar; el intento no se contó.",
+                )
+            )
+            report = _reporte(cfg, inputs, identidad, commit, preflight, qa_markdown)
+            new_status = None
     return GateResult(
-        report=report, exit_code=0 if outcome.verdict == "APPROVED" else 1, new_status=new_status
+        report=report, exit_code=0 if report["verdict"] == "APPROVED" else 1, new_status=new_status
+    )
+
+
+def _cleanroom(exc: CleanroomError) -> ProcessFinding:
+    return ProcessFinding(
+        "GK-CLEANROOM",
+        "cleanroom",
+        "No se pudo armar el clean-room",
+        str(exc)[:_MAX_DETALLE],
+        "Quitar del workspace lo que el clean-room prohíbe (archivos de entorno, artefactos del "
+        "constructor) o restituir el contrato faltante, y volver a ejecutar.",
+    )
+
+
+def _ruta_del_reporte(cfg: GateConfig, workspace: Path) -> str:
+    destino = (cfg.output_dir / "validation-report.json").resolve()
+    return (
+        str(destino.relative_to(workspace))
+        if destino.is_relative_to(workspace)
+        else ("validation-report.json")
     )

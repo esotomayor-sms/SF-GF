@@ -1,6 +1,10 @@
 """CLI del Gatekeeper.
 
 Códigos de salida: 0 = APPROVED, 1 = REJECTED, 2 = error de configuración o de uso.
+
+El Gatekeeper falla cerrado: una falla propia (clean-room que no se arma, `feature-meta.yaml`
+ilegible, error interno) termina en un reporte REJECTED y código 1, no en un traceback. Si ni
+siquiera se puede escribir el reporte, sale con 1 y un mensaje en stderr.
 """
 
 from __future__ import annotations
@@ -12,7 +16,6 @@ from pathlib import Path
 
 from . import __version__
 from .backends import AntigravityBackend, AuditorBackend, FixtureBackend
-from .cleanroom import CleanroomError
 from .models import Mode
 from .orchestrator import GateConfig, run_gate
 from .preflight import PROFILES
@@ -48,7 +51,13 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     workspace: Path = args.workspace.resolve()
-    spec_dir: Path = (workspace / args.spec).resolve() if not args.spec.is_absolute() else args.spec
+    spec_dir: Path = (workspace / args.spec).resolve()
+    if not spec_dir.is_relative_to(workspace):
+        print(
+            f"error: la spec {spec_dir} debe estar dentro del workspace {workspace}",
+            file=sys.stderr,
+        )
+        return 2
     if not (spec_dir / "requirements.md").is_file():
         print(f"error: no existe {spec_dir / 'requirements.md'}", file=sys.stderr)
         return 2
@@ -78,9 +87,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         result = asyncio.run(run_gate(cfg))
-    except CleanroomError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    except Exception as exc:  # ni siquiera se pudo escribir el reporte de una falla
+        print(
+            f"error: el Gate falló y no pudo producir el reporte ({type(exc).__name__}: {exc}). "
+            "Se trata como REJECTED.",
+            file=sys.stderr,
+        )
+        return 1
     summary = result.report["summary"]
     print(
         f"{result.report['feature_id']}: {result.report['verdict']} · "
