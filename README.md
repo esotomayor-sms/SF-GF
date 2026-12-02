@@ -98,3 +98,7 @@ Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `
 uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest
 ```
+
+## Versiones
+
+Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es la versión de este paquete; `0.1.0` corresponde a los reportes emitidos antes de la falla cerrada, la integridad del clean-room y la verificación de referencias.
