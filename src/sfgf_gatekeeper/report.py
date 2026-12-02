@@ -12,11 +12,11 @@ from typing import Any
 import jsonschema
 
 from . import __version__
-from .models import Mode
+from .models import Dimension, Finding, Mode, Severity
 from .preflight import PreflightResult
 from .verdict import GateOutcome
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"  # 1.2: feature_id admite UNKNOWN (una falla sin Feature identificable)
 
 
 def load_schema() -> dict[str, Any]:
@@ -55,6 +55,64 @@ def build_report(
         "requirements_traceability": [t.model_dump(mode="json") for t in outcome.traceability],
         "pbt_properties": [p.model_dump(mode="json") for p in outcome.properties],
         "findings": [f.model_dump(mode="json") for f in outcome.findings],
+    }
+
+
+def build_failure_report(
+    *,
+    feature_id: str,
+    spec_version: str,
+    commit: str,
+    mode: Mode,
+    engine: str,
+    prefix: str,
+    title: str,
+    evidence: str,
+    remediation: str,
+) -> dict[str, Any]:
+    """Reporte REJECTED mínimo para una falla del propio Gate.
+
+    No pasa por `evaluate` ni por el pre-flight: se arma a mano para que siga siendo posible cuando
+    lo que falló es justamente alguna de esas piezas.
+    """
+    finding = Finding(
+        id=f"{prefix}-001",
+        dimension=Dimension.GATEKEEPER,
+        severity=Severity.CRITICAL,
+        related_req_or_rule=prefix,
+        file="gatekeeper",
+        lines=None,
+        title=title,
+        evidence=evidence[:1500] or "(sin detalle)",
+        remediation_instruction=remediation,
+    )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "feature_id": feature_id,
+        "spec_version": spec_version,
+        "evaluated_commit": commit or "UNKNOWN",
+        "timestamp": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "validator_engine": engine,
+        "gatekeeper_version": __version__,
+        "mode": mode.value,
+        "pre_flight_checks_passed": False,
+        "pre_flight_results": [],
+        "verdict": "REJECTED",
+        "summary": {
+            "ears_requirements_total": 0,
+            "ears_requirements_verified": 0,
+            "ears_requirements_missing_or_partial": 0,
+            "pbt_properties_total": 0,
+            "pbt_properties_verified": 0,
+            "critical_count": 1,
+            "high_count": 0,
+            "medium_count": 0,
+            "low_count": 0,
+            "auditor_errors": 0,
+        },
+        "requirements_traceability": [],
+        "pbt_properties": [],
+        "findings": [finding.model_dump(mode="json")],
     }
 
 

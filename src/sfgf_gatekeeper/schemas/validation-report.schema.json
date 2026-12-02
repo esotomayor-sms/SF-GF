@@ -12,8 +12,8 @@
     "pbt_properties", "findings"
   ],
   "properties": {
-    "schema_version": { "const": "1.1" },
-    "feature_id": { "type": "string", "pattern": "^(FEAT|BUG)-\\d{3}$" },
+    "schema_version": { "const": "1.2" },
+    "feature_id": { "type": "string", "pattern": "^((FEAT|BUG)-\\d{3}|UNKNOWN)$" },
     "spec_version": { "type": "string" },
     "evaluated_commit": { "type": "string", "minLength": 1 },
     "timestamp": { "type": "string" },
