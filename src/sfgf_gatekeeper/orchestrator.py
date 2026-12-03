@@ -85,14 +85,26 @@ def _git_commit(workspace: Path) -> str:
 
 
 def _task(
-    feature_id: str, spec_rel: Path, reqs: list[str], props: list[str], preview: str | None
+    feature_id: str,
+    spec_rel: Path,
+    reqs: list[str],
+    props: list[str],
+    preview: str | None,
+    mode: Mode = Mode.FULL,
 ) -> str:
+    if mode is Mode.SPEC_ONLY:
+        alcance = [
+            "- Modo spec-only: todavía no hay código ni tests y el clean-room solo trae el "
+            "contrato y las políticas. Que no haya código no es un hallazgo.",
+        ]
+    else:
+        alcance = ["- Código: `src/` · Tests: `tests/`."]
     return "\n".join(
         [
             f"Auditá en modo clean-room la Feature {feature_id}.",
             f"- Contrato: `{spec_rel}/requirements.md` y `{spec_rel}/design.md`.",
             "- Políticas: `.kiro/steering/`.",
-            "- Código: `src/` · Tests: `tests/`.",
+            *alcance,
             f"- Cláusulas esperadas ({len(reqs)}): {', '.join(reqs) or '(ninguna)'}",
             f"- Propiedades esperadas ({len(props)}): {', '.join(props) or '(ninguna)'}",
             f"- URL de preview: {preview or 'no disponible'}",
@@ -199,7 +211,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
     props = extract_property_ids(design)
     commit = cfg.commit or _git_commit(workspace)
     spec_rel = spec_dir.relative_to(workspace)
-    task = _task(identidad.feature_id, spec_rel, reqs, props, cfg.preview_url)
+    task = _task(identidad.feature_id, spec_rel, reqs, props, cfg.preview_url, cfg.mode)
     errors: dict[str, str] = {}
     process = _problemas_de_identidad(identidad)
 
