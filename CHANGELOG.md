@@ -3,6 +3,15 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.3.1
+No cambia el criterio del veredicto ni el schema del reporte (1.2). Corrige un falso rechazo del modo `spec-only`.
+- En `--mode spec-only` la tarea que recibe el auditor ya no nombra `src/` ni `tests/` (el clean-room de ese modo
+  no los trae) y dice que la ausencia de código no es un hallazgo. Antes, un auditor literal rechazaba una spec
+  correcta con un CRITICAL «workspace vacío: faltan el código y los tests» (observado con Gemini en la primera
+  auditoría spec-only real). El modo completo no cambia.
+- Límite conocido: esto elimina un falso rechazo, no mejora la detección. Con `gemini-3.5-flash-lite` el modo
+  `spec-only` aprobó una spec con una cláusula vaga y una contradicción de códigos de respuesta sembradas.
+
 ## 0.3.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Agrega control sobre cómo se llama al proveedor.
 - `--concurrency N` (por defecto 3): cuántos auditores corren a la vez. Con 1 corren de a uno; sirve con
