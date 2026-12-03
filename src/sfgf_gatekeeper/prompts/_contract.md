@@ -12,7 +12,7 @@
    - `MEDIUM`: problema real sin impacto inmediato en el contrato.
    - `LOW`: mejora menor u observación.
 
-## Lecciones del ciclo de prueba (gestion-notebooks, nov. 2026)
+## Lecciones del primer ciclo de prueba (nov. 2026)
 
 7. **Referencias verificables**: cada `test_refs` va como `ruta/al/test.py::nombre_del_test` y cada `implementation_refs` como `ruta:líneas`, y todas tienen que existir en el clean-room. Después de tu respuesta, el Gatekeeper verifica cada referencia contra el clean-room (el archivo existe, el rango de líneas es válido y el test está definido en ese archivo): una referencia inexistente genera un hallazgo `GK-REFS` HIGH y el veredicto no puede ser APPROVED. Una cláusula VERIFIED sin ninguna referencia también falla.
 8. **Estrategia vs. dominio declarado**: una propiedad cuya estrategia `@given` cubre un rango más estrecho que el declarado en `design.md` (fechas, longitudes, zonas horarias, roles) es `WEAK`, aunque la invariante sea correcta.

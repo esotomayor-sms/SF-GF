@@ -26,8 +26,8 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 ```bash
 uv sync --extra antigravity          # en CI; localmente alcanza con `uv sync`
 uv run sfgf-gatekeeper run \
-  --workspace ../registro-horas \
-  --spec .kiro/specs/FEAT-001-proyectos-y-asignaciones \
+  --workspace <ruta-del-producto> \
+  --spec .kiro/specs/FEAT-XXX-<slug> \
   --output-dir gate-out \
   --update-meta
 ```

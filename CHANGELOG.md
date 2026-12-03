@@ -61,5 +61,5 @@ Cambia el comportamiento del Gate: **puede rechazar lo que 0.1.0 aprobaba**. Sch
 
 ## 0.1.0
 
-Versión que emitió los reportes del ciclo de prueba `gestion-notebooks` (schema 1.1). Sin falla cerrada
+Versión que emitió los reportes del primer ciclo de prueba (schema 1.1). Sin falla cerrada
 integral, sin integridad del clean-room ni verificación de referencias.

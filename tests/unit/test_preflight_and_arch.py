@@ -87,7 +87,7 @@ def test_architecture_allows_clean_code(tmp_path: Path) -> None:
 
 def test_la_evidencia_conserva_los_tests_fallidos_aunque_la_salida_sea_larga() -> None:
     """Con una tabla de cobertura larga al final, los FAILED quedaban fuera de los últimos 2000
-    caracteres (ciclo de prueba gestion-notebooks, Gate 2 de FEAT-004)."""
+    caracteres (primer ciclo de prueba, Gate 2 de una Feature de persistencia)."""
     from sfgf_gatekeeper.preflight import _finding
 
     salida = (
