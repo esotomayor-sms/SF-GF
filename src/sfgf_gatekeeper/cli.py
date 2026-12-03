@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from . import __version__
@@ -19,6 +20,19 @@ from .backends import AntigravityBackend, AuditorBackend, FixtureBackend
 from .models import Mode
 from .orchestrator import GateConfig, run_gate
 from .preflight import PROFILES
+
+
+def _entero(minimo: int) -> Callable[[str], int]:
+    def convertir(texto: str) -> int:
+        try:
+            valor = int(texto)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(f"{texto!r} no es un entero") from exc
+        if valor < minimo:
+            raise argparse.ArgumentTypeError(f"debe ser {minimo} o más")
+        return valor
+
+    return convertir
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -38,6 +52,18 @@ def _parser() -> argparse.ArgumentParser:
         "--update-meta", action="store_true", help="Registrar el intento en feature-meta.yaml"
     )
     run.add_argument("--max-attempts", type=int, default=3)
+    run.add_argument(
+        "--concurrency",
+        type=_entero(1),
+        default=3,
+        help="Auditores simultáneos (1 = de a uno; útil con límites de pedidos por minuto)",
+    )
+    run.add_argument(
+        "--quota-retries",
+        type=_entero(0),
+        default=3,
+        help="Reintentos con espera creciente ante cuota agotada (429) o alta demanda (503)",
+    )
     run.add_argument("--preview-url")
     run.add_argument("--commit", help="SHA evaluado (por defecto, git rev-parse HEAD)")
     run.add_argument(
@@ -82,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
         skip_preflight=args.skip_preflight,
         update_meta=args.update_meta,
         max_attempts=args.max_attempts,
+        concurrency=args.concurrency,
+        quota_retries=args.quota_retries,
         preview_url=args.preview_url,
         commit=args.commit,
     )

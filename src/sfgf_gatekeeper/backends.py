@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import re
 import shlex
 from dataclasses import dataclass
@@ -20,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 from .models import Dimension
 
 T = TypeVar("T", bound=BaseModel)
+log = logging.getLogger(__name__)
 
 # Comandos que un auditor puede ejecutar dentro del clean-room (prefijos exactos de argv).
 ALLOWED_COMMAND_PREFIXES: tuple[tuple[str, ...], ...] = (
@@ -156,14 +159,60 @@ class AntigravityBackend:
             raise AuditorError(f"Falló la ejecución del auditor {request.name}: {exc}") from exc
 
 
+_TRANSITORIO = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE")
+_ESPERA_INICIAL_S = 15.0
+_ESPERA_MAXIMA_S = 60.0
+
+
+def es_error_transitorio(exc: BaseException) -> bool:
+    """Cuota agotada (429) o alta demanda del servicio (503): reintentar tiene sentido.
+
+    Un 401, un SDK ausente o un fixture inexistente son permanentes: reintentar solo demora.
+    """
+    return bool(_TRANSITORIO.search(str(exc)))
+
+
+async def _dormir(segundos: float) -> None:
+    await asyncio.sleep(segundos)
+
+
+async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retries: int) -> str:
+    """`backend.run` con espera creciente ante errores transitorios del proveedor."""
+    espera = _ESPERA_INICIAL_S
+    for intento in range(quota_retries + 1):
+        try:
+            return await backend.run(request)
+        except AuditorError as exc:
+            if intento == quota_retries or not es_error_transitorio(exc):
+                raise
+            log.warning(
+                "auditor %s: error transitorio, reintento %d/%d en %.0f s",
+                request.name,
+                intento + 1,
+                quota_retries,
+                espera,
+            )
+            await _dormir(espera)
+            espera = min(espera * 2, _ESPERA_MAXIMA_S)
+    raise AssertionError("inalcanzable")  # pragma: no cover
+
+
 async def run_auditor[T: BaseModel](
-    backend: AuditorBackend, request: AuditorRequest, model: type[T], retries: int = 1
+    backend: AuditorBackend,
+    request: AuditorRequest,
+    model: type[T],
+    retries: int = 1,
+    quota_retries: int = 0,
 ) -> T:
-    """Ejecuta un auditor y valida su salida; reintenta si el formato es inválido."""
+    """Ejecuta un auditor y valida su salida.
+
+    `retries` repite si el formato es inválido; `quota_retries`, si el proveedor responde con
+    cuota agotada o alta demanda (con espera creciente).
+    """
     last_error: AuditorError | None = None
     current = request
     for _ in range(retries + 1):
-        text = await backend.run(current)
+        text = await _ejecutar(backend, current, quota_retries)
         try:
             return parse_auditor_output(text, model)
         except AuditorError as exc:

@@ -52,6 +52,8 @@ class GateConfig:
     skip_preflight: bool = False
     update_meta: bool = False
     max_attempts: int = 3
+    concurrency: int = 3
+    quota_retries: int = 3
     preview_url: str | None = None
     commit: str | None = None
 
@@ -112,6 +114,12 @@ async def _guarded[T](coro: Awaitable[T], name: str, errors: dict[str, str]) -> 
         log.warning("el auditor %s falló: %s", name, _detalle(exc))
         errors[name] = _detalle(exc)
         return None
+
+
+async def _limitado[T](sem: asyncio.Semaphore, coro: Awaitable[T]) -> T:
+    """Acota cuántos auditores corren a la vez (límites de pedidos por minuto del proveedor)."""
+    async with sem:
+        return await coro
 
 
 def _problemas_de_identidad(identidad: Identidad) -> list[ProcessFinding]:
@@ -180,6 +188,7 @@ async def run_gate(cfg: GateConfig) -> GateResult:
 
 
 async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
+    sem = asyncio.Semaphore(cfg.concurrency)
     workspace = cfg.workspace.resolve()
     spec_dir = cfg.spec_dir.resolve()
     meta_path = spec_dir / "feature-meta.yaml"
@@ -214,16 +223,20 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
             else:
                 antes = snapshot(room)
                 spec_out = await _guarded(
-                    run_auditor(
-                        cfg.backend,
-                        AuditorRequest(
-                            Dimension.FUNCTIONAL_SPEC,
-                            "spec_only",
-                            _prompt("04_spec_only_auditor.md"),
-                            task,
-                            room,
+                    _limitado(
+                        sem,
+                        run_auditor(
+                            cfg.backend,
+                            AuditorRequest(
+                                Dimension.FUNCTIONAL_SPEC,
+                                "spec_only",
+                                _prompt("04_spec_only_auditor.md"),
+                                task,
+                                room,
+                            ),
+                            SpecOnlyOutput,
+                            quota_retries=cfg.quota_retries,
                         ),
-                        SpecOnlyOutput,
                     ),
                     "spec_only",
                     errors,
@@ -272,38 +285,52 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
 
                     functional, quality, security = await asyncio.gather(
                         _guarded(
-                            run_auditor(
-                                cfg.backend,
-                                req(
-                                    Dimension.FUNCTIONAL_SPEC,
-                                    "functional",
-                                    "01_functional_spec_auditor.md",
+                            _limitado(
+                                sem,
+                                run_auditor(
+                                    cfg.backend,
+                                    req(
+                                        Dimension.FUNCTIONAL_SPEC,
+                                        "functional",
+                                        "01_functional_spec_auditor.md",
+                                    ),
+                                    FunctionalOutput,
+                                    quota_retries=cfg.quota_retries,
                                 ),
-                                FunctionalOutput,
                             ),
                             "functional",
                             errors,
                         ),
                         _guarded(
-                            run_auditor(
-                                cfg.backend,
-                                req(
-                                    Dimension.QUALITY_ARCH, "quality", "02_quality_arch_auditor.md"
+                            _limitado(
+                                sem,
+                                run_auditor(
+                                    cfg.backend,
+                                    req(
+                                        Dimension.QUALITY_ARCH,
+                                        "quality",
+                                        "02_quality_arch_auditor.md",
+                                    ),
+                                    QualityOutput,
+                                    quota_retries=cfg.quota_retries,
                                 ),
-                                QualityOutput,
                             ),
                             "quality",
                             errors,
                         ),
                         _guarded(
-                            run_auditor(
-                                cfg.backend,
-                                req(
-                                    Dimension.SECURITY,
-                                    "security",
-                                    "03_security_devsecops_auditor.md",
+                            _limitado(
+                                sem,
+                                run_auditor(
+                                    cfg.backend,
+                                    req(
+                                        Dimension.SECURITY,
+                                        "security",
+                                        "03_security_devsecops_auditor.md",
+                                    ),
+                                    SecurityOutput,
+                                    quota_retries=cfg.quota_retries,
                                 ),
-                                SecurityOutput,
                             ),
                             "security",
                             errors,
