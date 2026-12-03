@@ -3,6 +3,18 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.3.0
+No cambia el criterio del veredicto ni el schema del reporte (1.2). Agrega control sobre cómo se llama al proveedor.
+- `--concurrency N` (por defecto 3): cuántos auditores corren a la vez. Con 1 corren de a uno; sirve con
+  límites de pedidos por minuto, como el free tier de Gemini (15 por minuto: tres auditores en paralelo
+  recibían 429).
+- `--quota-retries N` (por defecto 3): reintenta un auditor con espera creciente (15 s, 30 s, 60 s) si el
+  proveedor responde 429 (cuota) o 503 (alta demanda). Un error permanente (clave inválida, SDK ausente) no
+  se reintenta. Si se agotan los reintentos, el auditor falla y el Gate rechaza: nunca aprueba por esto.
+- Verificado con el SDK real (`google-antigravity` 0.1.24, `gemini-3.5-flash-lite`, free tier): aprueba una
+  Feature correcta y rechaza una con fuga de datos que pasaba ruff, mypy y los tests. Los reintentos solo
+  están probados con tests: en esas corridas el servicio no devolvió 429.
+
 ## 0.2.0
 
 Cambia el comportamiento del Gate: **puede rechazar lo que 0.1.0 aprobaba**. Schema del reporte 1.2.
