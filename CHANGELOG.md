@@ -3,6 +3,25 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.0
+No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
+- A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del
+  clean-room y banderas de selección y reporte (`-q`, `-v`, `-x`, `-k`, `-m`, `--tb=`, `-r`, `--maxfail=`,
+  `--durations=`, `--collect-only`, `--hypothesis-profile=`, `--cov=`, `--cov-report=`, `--cov-fail-under=` y la
+  desactivación de un plugin con `-p no:<plugin>`). Se rechazan `-c`, `--config-file`, `--rootdir`, `--confcutdir`, `-o`,
+  `--override-ini`, `--import-mode`, `--pyargs`, `--basetemp`, `--junitxml`, la carga de plugins con `-p`, cualquier
+  bandera desconocida y las rutas absolutas, con `~` o con `..`. Antes valía cualquier argumento detrás del prefijo.
+- El prompt del auditor `spec-only` obliga a recorrer todas las cláusulas una por una, con preguntas por cláusula, por
+  propiedad y transversales (precedencia, acceso por objeto, idempotencia, validación, errores, concurrencia,
+  definiciones).
+- **Límite medido**: ese prompt reforzado **no mejoró** la detección con `gemini-3.5-flash-lite`. En una spec chica con
+  5 defectos sembrados detectó los mismos 4 que el prompt anterior (se le escapa la idempotencia de un `POST`); en un
+  contrato de 15 a 26 cláusulas con 2 defectos sembrados (una cláusula vaga y una contradicción de códigos) devolvió
+  0 hallazgos, aunque el log muestra que leyó `requirements.md`, `design.md` y el steering. Con ese modelo la
+  auditoría `spec-only` no es evidencia del Gate 1 en contratos medianos; lo mecánico conviene verificarlo con
+  `lint_spec`.
+- Sin menciones a productos concretos en el código, los prompts ni la documentación (un test lo vigila).
+
 ## 0.3.1
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Corrige un falso rechazo del modo `spec-only`.
 - En `--mode spec-only` la tarea que recibe el auditor ya no nombra `src/` ni `tests/` (el clean-room de ese modo
