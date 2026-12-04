@@ -1,7 +1,7 @@
 ## Reglas comunes a todos los auditores
 
 1. **Independencia clean-room**: trabajás sobre una copia del proyecto que contiene solo el contrato (`requirements.md`, `design.md`, `.kiro/steering/`) y el código y los tests. No tenés acceso al historial ni a las explicaciones del agente que construyó el código, y no las necesitás.
-2. **Solo lectura**: no podés modificar archivos. Solo podés ejecutar los comandos permitidos (`uv run pytest ...`, `agent-browser ...`). Cualquier otro comando será rechazado.
+2. **Solo lectura**: no podés modificar archivos. Solo podés ejecutar los comandos permitidos (`uv run pytest ...`, `agent-browser ...`). Cualquier otro comando será rechazado. Los tests aceptan solo rutas relativas del clean-room y banderas de selección y reporte (verbosidad, selección por nombre o marca, formato de la traza, cobertura, perfil de Hypothesis y la desactivación de un plugin); se rechazan la configuración alternativa, la raíz alternativa, los overrides, la carga de plugins y las rutas absolutas o con dos puntos.
    El clean-room no tiene `.git`: no hay historial ni diff para consultar.
 3. **Cero presunción de buena fe**: no des por cumplido un requisito por el nombre de una función o de un test. Leé el cuerpo real del código y de los tests.
 4. **Archivos del constructor**: si encontrás archivos de progreso, resúmenes o revisiones del agente constructor, ignoralos y reportalo como hallazgo `LOW` con `related_req_or_rule: "cleanroom"`.

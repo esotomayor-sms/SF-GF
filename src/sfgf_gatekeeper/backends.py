@@ -53,15 +53,79 @@ class AuditorBackend(Protocol):
     async def run(self, request: AuditorRequest) -> str: ...
 
 
+_PYTEST_PREFIJOS = (("uv", "run", "pytest"), ("uv", "run", "python", "-m", "pytest"))
+_BROWSER_PREFIJO = ("agent-browser",)
+# Banderas de `pytest` sin valor que solo cambian qué se muestra o cuánto se ejecuta.
+_PYTEST_SIN_VALOR = frozenset(
+    {
+        "-q", "-qq", "-v", "-vv", "-vvv", "-x", "-s", "-l", "--showlocals", "--no-header",
+        "--collect-only", "--co", "--lf", "--ff", "--lfnf=all",
+    }
+)  # fmt: skip
+# Banderas con valor pegado (`--bandera=valor`): el valor tiene que cumplir el patrón.
+_PYTEST_CON_VALOR = (
+    re.compile(r"^--tb=(auto|long|short|line|native|no)$"),
+    re.compile(r"^--maxfail=\d+$"),
+    re.compile(r"^--durations=\d+$"),
+    re.compile(r"^--hypothesis-profile=[A-Za-z0-9_-]+$"),
+    re.compile(r"^--hypothesis-seed=\d+$"),
+    re.compile(r"^--cov=[A-Za-z0-9_][A-Za-z0-9_./-]*$"),
+    re.compile(r"^--cov-report=(term|term-missing|term:skip-covered)$"),
+    re.compile(r"^--cov-fail-under=\d+(\.\d+)?$"),
+    re.compile(r"^-r[a-zA-Z]+$"),
+    re.compile(r"^-pno:[A-Za-z0-9_]+$"),
+)
+_PYTEST_SEGUIDA_DE_VALOR = frozenset({"-k", "-m"})
+_PLUGIN_NEGADO = re.compile(r"^no:[A-Za-z0-9_]+$")
+
+
+def _ruta_del_clean_room(argumento: str) -> bool:
+    """Ruta relativa que no sale del clean-room; admite `ruta::test`."""
+    ruta = argumento.split("::", 1)[0]
+    if not ruta or ruta.startswith(("/", "~", "-")):
+        return False
+    return ".." not in ruta.split("/")
+
+
+def _pytest_permitido(args: tuple[str, ...]) -> bool:
+    """Solo selección y reporte: nada que cambie la configuración, los plugins o la raíz."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in _PYTEST_SIN_VALOR or any(patron.match(arg) for patron in _PYTEST_CON_VALOR):
+            i += 1
+        elif arg in _PYTEST_SEGUIDA_DE_VALOR:
+            if i + 1 >= len(args) or not args[i + 1]:
+                return False
+            i += 2
+        elif arg == "-p":
+            # Solo se puede DESACTIVAR un plugin (`-p no:cacheprovider`), nunca cargar uno.
+            if i + 1 >= len(args) or not _PLUGIN_NEGADO.match(args[i + 1]):
+                return False
+            i += 2
+        elif arg.startswith("-"):
+            return False
+        elif _ruta_del_clean_room(arg):
+            i += 1
+        else:
+            return False
+    return True
+
+
 def is_allowed_command(command_line: str) -> bool:
-    """True solo si el comando es un prefijo permitido y no usa metacaracteres de shell."""
+    """True solo para un comando permitido, sin metacaracteres de shell y con banderas acotadas."""
     if not command_line.strip() or _SHELL_METACHARS.search(command_line):
         return False
     try:
         argv = tuple(shlex.split(command_line))
     except ValueError:
         return False
-    return any(argv[: len(prefix)] == prefix for prefix in ALLOWED_COMMAND_PREFIXES)
+    if argv[: len(_BROWSER_PREFIJO)] == _BROWSER_PREFIJO:
+        return True
+    for prefijo in _PYTEST_PREFIJOS:
+        if argv[: len(prefijo)] == prefijo:
+            return _pytest_permitido(argv[len(prefijo) :])
+    return False
 
 
 def parse_auditor_output[T: BaseModel](text: str, model: type[T]) -> T:
