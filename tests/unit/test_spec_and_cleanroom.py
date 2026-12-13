@@ -39,6 +39,8 @@ def test_cleanroom_excludes_builder_artifacts(workspace: Path, tmp_path: Path) -
     assert ".kiro/specs/FEAT-001-demo/design.md" in files
     assert "src/app/modules/demo/domain/services.py" in files
     assert ".kiro/steering/tech.md" in files
+    assert "docs/uvicorn-command.md" in files
+    assert "docs/nota-interna.md" not in files
     assert not any("progress" in f or "code-summary" in f or "feature-meta" in f for f in files)
 
 

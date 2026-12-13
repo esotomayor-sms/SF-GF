@@ -26,6 +26,11 @@ def workspace(tmp_path: Path) -> Path:
     (spec / "code-summary.md").write_text("resumen del constructor", encoding="utf-8")
     (root / ".kiro" / "steering").mkdir(parents=True)
     (root / ".kiro" / "steering" / "tech.md").write_text("# tech", encoding="utf-8")
+    (root / "docs").mkdir()
+    (root / "docs" / "uvicorn-command.md").write_text(
+        "# Ejecución\nuvicorn app:app --no-access-log\n", encoding="utf-8"
+    )
+    (root / "docs" / "nota-interna.md").write_text("no auditar", encoding="utf-8")
     (root / ".kiro" / "progress").mkdir(parents=True)
     (root / ".kiro" / "progress" / "FEAT-001.md").write_text(
         "prosa del constructor", encoding="utf-8"

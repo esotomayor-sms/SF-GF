@@ -11,7 +11,7 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 | A1 `--hypothesis-max-examples` no existe | El pre-flight usa `--hypothesis-profile=gate` |
 | A2 Fail-open (herramienta ausente, timeout, trazabilidad vacía) | Todo error de ejecución es `CRITICAL`; los requisitos esperados salen de `requirements.md` |
 | A3 Capacidades por defecto del SDK | Herramientas y políticas **explícitas**: solo lectura, shell con lista blanca, workspace limitado al clean-room |
-| A4 Juez y parte / contaminación de contexto | Corre en CI; los auditores reciben una copia por **lista blanca** (sin progreso, resúmenes ni revisiones del constructor) |
+| A4 Juez y parte / contaminación de contexto | Corre en CI; los auditores reciben una copia por **lista blanca** (sin progreso, resúmenes, revisiones, `.env` ni artefactos del constructor). Incluye solo documentación operacional versionada explícita: `docs/api/openapi.yaml`, `docs/adr/` y `docs/uvicorn-command.md`; no copia todo `docs/`. |
 | B1 Pre-flight incompleto, sin abortar | Ruff, formato, mypy, arquitectura, tests con cobertura, bandit, pip-audit; si falla, no se invoca a los auditores |
 | B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.2 |
 | B3 PARTIAL/MISSING sin hallazgo | Genera hallazgo `CRITICAL` (`GK-TRACE-*`); propiedad PBT débil o faltante genera `HIGH` (`GK-PROP-*`) |
@@ -53,9 +53,12 @@ bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se to
 
 **Referencias verificadas.** Después de los auditores, el Gatekeeper comprueba contra el clean-room cada
 `implementation_refs` (el archivo existe y el rango de líneas es válido) y cada `test_refs` (el test está
-definido en ese archivo, por AST). Una referencia inexistente, o una cláusula `VERIFIED` sin ninguna
-referencia, genera un hallazgo `GK-REFS` HIGH: el veredicto no puede ser `APPROVED`. Es una comprobación
-de existencia, no de que la referencia pruebe lo que el auditor dice (eso sigue siendo juicio suyo).
+definido en ese archivo, por AST). El clean-room contiene código, tests, contrato, steering y solo la
+documentación operacional versionada de su allowlist explícito (`docs/api/openapi.yaml`, `docs/adr/`,
+`docs/uvicorn-command.md`); no incluye el resto de `docs/`, `.env`, progreso, revisiones ni artefactos.
+Una referencia inexistente, o una cláusula `VERIFIED` sin ninguna referencia, genera un hallazgo `GK-REFS`
+HIGH: el veredicto no puede ser `APPROVED`. Es una comprobación de existencia, no de que la referencia
+pruebe lo que el auditor dice (eso sigue siendo juicio suyo).
 
 **Comandos permitidos a los auditores:** solo `uv run pytest`, `uv run python -m pytest` y `agent-browser`.
 `git` se quitó: el clean-room no tiene `.git` y `git diff --no-index <ruta> <ruta>` lee cualquier archivo

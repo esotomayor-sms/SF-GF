@@ -254,6 +254,18 @@ def test_un_test_inventado_en_una_propiedad_tambien_invalida_el_veredicto(
     assert "test_ficticio" in hallazgo["evidence"]
 
 
+def test_una_referencia_operacional_allowlisted_pasa_en_el_gate(
+    workspace: Path, tmp_path: Path
+) -> None:
+    def citar_comando_operacional(datos: dict[str, object]) -> None:
+        datos["requirements_traceability"][0]["implementation_refs"] = [  # type: ignore[index]
+            "docs/uvicorn-command.md:1-2"
+        ]
+
+    resultado = _gate(workspace, _ConRefs(tmp_path, "functional.json", citar_comando_operacional))
+    assert resultado.exit_code == 0, resultado.report["findings"]
+
+
 def test_las_referencias_se_verifican_contra_el_cleanroom_no_contra_el_workspace(
     workspace: Path, tmp_path: Path
 ) -> None:

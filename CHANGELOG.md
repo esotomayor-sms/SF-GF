@@ -3,6 +3,12 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.1
+No cambia el criterio del veredicto ni el schema del reporte (1.2). Corrige el empaquetado del clean-room para referencias operacionales válidas.
+- La allowlist incluye explícitamente `docs/uvicorn-command.md`, además de `docs/api/openapi.yaml` y `docs/adr/`, para que una referencia de auditor a ese comando operacional versionado se compruebe contra lo que realmente recibió.
+- No copia el árbol completo `docs/`; `.env`, progreso, revisiones y artefactos del constructor siguen excluidos y se prueban de forma determinista.
+- Los prompts declaran el alcance real del clean-room, y las pruebas cubren la referencia válida al documento y los rechazos de ruta o símbolo inventados.
+
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
 - A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del

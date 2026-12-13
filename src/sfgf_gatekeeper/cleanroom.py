@@ -20,6 +20,9 @@ DEFAULT_ALLOWLIST: tuple[str, ...] = (
     ".kiro/steering",
     "docs/api/openapi.yaml",
     "docs/adr",
+    # Documentación operacional versionada que el contrato puede citar.
+    # No se permite el árbol completo `docs/`: todo archivo adicional requiere revisión explícita.
+    "docs/uvicorn-command.md",
     "migrations",
     "alembic.ini",
     "pyproject.toml",
