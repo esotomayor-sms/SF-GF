@@ -149,6 +149,37 @@ def test_429_retryinfo_uses_delay_with_jitter_and_no_raw_diagnostic(
     )
 
 
+def test_retryinfo_delay_above_backoff_ceiling_is_never_shortened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sfgf_gatekeeper import backends
+
+    delays: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        delays.append(seconds)
+
+    monkeypatch.setattr(backends, "_dormir", sleep)
+    monkeypatch.setattr(backends._JITTER, "uniform", lambda low, high: 1.0)
+
+    class _LongRetryInfo:
+        calls = 0
+
+        async def run(self, request: AuditorRequest) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                raise AuditorError("HTTP 429 RetryInfo retry_delay 90")
+            return '{"findings": []}'
+
+    assert (
+        asyncio.run(
+            run_auditor(_LongRetryInfo(), _request(), SecurityOutput, quota_retries=1)
+        ).findings
+        == []
+    )
+    assert delays == [90.0]
+
+
 def test_model_call_limit_includes_provider_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     from sfgf_gatekeeper import backends
 

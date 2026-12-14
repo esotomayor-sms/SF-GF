@@ -257,10 +257,10 @@ _ESPERA_MAXIMA_S = 60.0
 
 
 def _retry_delay(exc: BaseException, fallback: float) -> float:
-    """Honor provider RetryInfo/retry-after values and add only positive jitter."""
+    """Honor provider RetryInfo/retry-after values as a floor with positive jitter."""
     found = _RETRY_SECONDS.search(str(exc))
     requested = float(found.group(1)) if found else fallback
-    return min(requested * _JITTER.uniform(1.0, 1.2), _ESPERA_MAXIMA_S)
+    return requested * _JITTER.uniform(1.0, 1.2)
 
 
 def sanitized_diagnostic(exc: BaseException) -> str:
