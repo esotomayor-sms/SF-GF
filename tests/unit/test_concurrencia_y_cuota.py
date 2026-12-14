@@ -256,3 +256,10 @@ def test_la_cli_tiene_valores_por_defecto_razonables() -> None:
 def test_la_cli_rechaza_una_concurrencia_invalida(valor: str) -> None:
     with pytest.raises(SystemExit):
         cli._parser().parse_args(["run", "--spec", "x", "--concurrency", valor])
+
+
+def test_cli_valida_modelo_hydrogen_desde_la_opcion() -> None:
+    args = cli._parser().parse_args(["run", "--spec", "x", "--model", "gemini-4-hydrogen"])
+    assert args.model == "gemini-4-hydrogen"
+    with pytest.raises(SystemExit):
+        cli._parser().parse_args(["run", "--spec", "x", "--model", "Gemini-4-hydrogen"])

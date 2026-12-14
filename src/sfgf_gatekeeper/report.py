@@ -16,7 +16,7 @@ from .models import Dimension, Finding, Mode, Severity
 from .preflight import PreflightResult
 from .verdict import GateOutcome
 
-SCHEMA_VERSION = "1.2"  # 1.2: feature_id admite UNKNOWN (una falla sin Feature identificable)
+SCHEMA_VERSION = "1.3"  # 1.2: feature_id admite UNKNOWN (una falla sin Feature identificable)
 
 
 def load_schema() -> dict[str, Any]:
@@ -51,6 +51,9 @@ def build_report(
         "pre_flight_checks_passed": bool(preflight and preflight.passed),
         "pre_flight_results": [asdict(r) for r in preflight.results] if preflight else [],
         "verdict": outcome.verdict,
+        "evaluation_classification": (
+            "INFRASTRUCTURE_INCIDENT" if outcome.summary["auditor_errors"] else "FORMAL_EVALUATION"
+        ),
         "summary": outcome.summary,
         "requirements_traceability": [t.model_dump(mode="json") for t in outcome.traceability],
         "pbt_properties": [p.model_dump(mode="json") for p in outcome.properties],
@@ -98,6 +101,7 @@ def build_failure_report(
         "pre_flight_checks_passed": False,
         "pre_flight_results": [],
         "verdict": "REJECTED",
+        "evaluation_classification": "INFRASTRUCTURE_INCIDENT",
         "summary": {
             "ears_requirements_total": 0,
             "ears_requirements_verified": 0,

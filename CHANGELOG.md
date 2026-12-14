@@ -3,6 +3,16 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.5
+
+- Una corrida con un auditor obligatorio fallido o con salida inválida queda clasificada como
+  `INFRASTRUCTURE_INCIDENT`: conserva un reporte `REJECTED`, pero no registra ni consume intentos.
+  No es una evaluación formal de la Feature.
+- Se reconocen referencias pytest a métodos de clase y se exige un terminal `test_*`.
+- Los reintentos usan `RetryInfo.retryDelay` con jitter acotado y un diagnóstico no sensible.
+- El SDK queda fijado en `google-antigravity==0.1.24`. Se exponen límites por auditor de tokens de
+  entrada y llamadas al modelo, además de IDs sintácticamente válidos `gemini-*`.
+
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
 - A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del

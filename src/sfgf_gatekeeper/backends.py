@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import re
 import shlex
 from dataclasses import dataclass
@@ -168,14 +169,22 @@ class FixtureBackend:
 class AntigravityBackend:
     """Auditor real en Google Antigravity, de solo lectura y con shell restringido."""
 
-    def __init__(self, model: str | None = None) -> None:
+    def __init__(
+        self,
+        model: str | None = None,
+        *,
+        max_input_tokens: int | None = None,
+        max_model_calls: int | None = None,
+    ) -> None:
         self._model = model
+        self._max_input_tokens = max_input_tokens
+        self._max_model_calls = max_model_calls
 
     async def run(self, request: AuditorRequest) -> str:
         try:
             from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig
             from google.antigravity.hooks import policy
-            from google.antigravity.types import BuiltinTools
+            from google.antigravity.types import BudgetConfig, BuiltinTools
         except ImportError as exc:  # pragma: no cover - depende del entorno de CI
             raise AuditorError(
                 "Falta el SDK de Antigravity: instalar con `uv sync --extra antigravity`."
@@ -214,6 +223,10 @@ class AntigravityBackend:
         }
         if self._model:
             kwargs["model"] = self._model
+        if self._max_input_tokens or self._max_model_calls:
+            kwargs["budget_config"] = BudgetConfig(
+                max_input_tokens=self._max_input_tokens, max_model_calls=self._max_model_calls
+            )
         config = LocalAgentConfig(**kwargs)
         try:
             async with Agent(config) as agent:
@@ -226,6 +239,18 @@ class AntigravityBackend:
 _TRANSITORIO = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE")
 _ESPERA_INICIAL_S = 15.0
 _ESPERA_MAXIMA_S = 60.0
+_RETRY_DELAY = re.compile(r"retryDelay[\"']?\s*[:=]\s*[\"']?(?P<seconds>\d+(?:\.\d+)?)s", re.I)
+
+
+def retry_delay_seconds(exc: BaseException) -> float | None:
+    """Extrae RetryInfo.retryDelay del error del proveedor, si está presente."""
+    match = _RETRY_DELAY.search(str(exc))
+    return float(match["seconds"]) if match else None
+
+
+def _retry_wait(exc: BaseException, fallback: float) -> float:
+    delay = retry_delay_seconds(exc) or fallback
+    return min(delay * random.uniform(0.8, 1.2), _ESPERA_MAXIMA_S)  # noqa: S311
 
 
 def es_error_transitorio(exc: BaseException) -> bool:
@@ -249,14 +274,16 @@ async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retr
         except AuditorError as exc:
             if intento == quota_retries or not es_error_transitorio(exc):
                 raise
+            espera_real = _retry_wait(exc, espera)
             log.warning(
-                "auditor %s: error transitorio, reintento %d/%d en %.0f s",
+                "auditor %s: error transitorio (%s), reintento %d/%d en %.1f s",
                 request.name,
+                "RetryInfo" if retry_delay_seconds(exc) is not None else "backoff",
                 intento + 1,
                 quota_retries,
-                espera,
+                espera_real,
             )
-            await _dormir(espera)
+            await _dormir(espera_real)
             espera = min(espera * 2, _ESPERA_MAXIMA_S)
     raise AssertionError("inalcanzable")  # pragma: no cover
 

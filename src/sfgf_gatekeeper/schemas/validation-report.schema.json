@@ -8,11 +8,11 @@
   "required": [
     "schema_version", "feature_id", "spec_version", "evaluated_commit", "timestamp",
     "validator_engine", "gatekeeper_version", "mode", "pre_flight_checks_passed",
-    "pre_flight_results", "verdict", "summary", "requirements_traceability",
+    "pre_flight_results", "verdict", "evaluation_classification", "summary", "requirements_traceability",
     "pbt_properties", "findings"
   ],
   "properties": {
-    "schema_version": { "const": "1.2" },
+    "schema_version": { "const": "1.3" },
     "feature_id": { "type": "string", "pattern": "^((FEAT|BUG)-\\d{3}|UNKNOWN)$" },
     "spec_version": { "type": "string" },
     "evaluated_commit": { "type": "string", "minLength": 1 },
@@ -37,6 +37,7 @@
       }
     },
     "verdict": { "enum": ["APPROVED", "REJECTED"] },
+    "evaluation_classification": { "enum": ["FORMAL_EVALUATION", "INFRASTRUCTURE_INCIDENT"] },
     "summary": {
       "type": "object",
       "additionalProperties": false,

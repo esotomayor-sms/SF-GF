@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from sfgf_gatekeeper import cli, orchestrator
-from sfgf_gatekeeper.backends import AuditorBackend, AuditorRequest, FixtureBackend
+from sfgf_gatekeeper.backends import AuditorBackend, AuditorError, AuditorRequest, FixtureBackend
 from sfgf_gatekeeper.cli import main
 from sfgf_gatekeeper.models import Mode
 from sfgf_gatekeeper.orchestrator import GateConfig, GateResult, run_gate
@@ -395,3 +395,17 @@ def test_cli_un_cleanroom_roto_ya_no_sale_con_2_sin_reporte(
     )
     assert codigo == 1
     assert "GK-CLEANROOM-001" in _ids(_reporte(workspace))
+
+
+@pytest.mark.parametrize(
+    "error", [AuditorError("Error 429 quota"), AuditorError("respuesta no JSON")]
+)
+def test_error_de_auditor_es_incidente_y_no_consumo_intento(
+    workspace: Path, error: Exception
+) -> None:
+    resultado = _correr(workspace, backend=_Explota("quality", error))
+    assert resultado.report["evaluation_classification"] == "INFRASTRUCTURE_INCIDENT"
+    gate = yaml.safe_load(_meta_path(workspace).read_text(encoding="utf-8"))["lifecycle"][
+        "gate_2_antigravity_validation"
+    ]
+    assert gate["attempts"] == 0

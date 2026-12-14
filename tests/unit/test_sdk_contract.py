@@ -24,11 +24,18 @@ pytest.importorskip("google.antigravity")
 
 from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig
 from google.antigravity.hooks import policy
-from google.antigravity.types import BuiltinTools
+from google.antigravity.types import BudgetConfig, BuiltinTools
 
 RAIZ = Path(__file__).parents[2]
 # Lo que construye AntigravityBackend.run (src/sfgf_gatekeeper/backends.py).
-CAMPOS_LOCAL_AGENT = {"system_instructions", "capabilities", "policies", "workspaces", "model"}
+CAMPOS_LOCAL_AGENT = {
+    "system_instructions",
+    "capabilities",
+    "policies",
+    "workspaces",
+    "model",
+    "budget_config",
+}
 CAMPOS_CAPABILITIES = {"enabled_tools", "enable_subagents"}
 HERRAMIENTAS = {"VIEW_FILE", "LIST_DIR", "FIND_FILE", "SEARCH_DIR", "RUN_COMMAND", "FINISH"}
 # Nombres de herramienta de las políticas (`policy.allow("...")`).
@@ -123,3 +130,7 @@ def test_pyproject_acota_la_version_del_sdk() -> None:
     assert any("<" in d or "~=" in d or "==" in d for d in declaradas), (
         "la dependencia no tiene tope: " + ", ".join(declaradas)
     )
+
+
+def test_budget_config_expone_los_limites_que_pasa_el_backend() -> None:
+    assert _campos(BudgetConfig) >= {"max_input_tokens", "max_model_calls"}

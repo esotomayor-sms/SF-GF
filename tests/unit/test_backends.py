@@ -90,3 +90,20 @@ def test_gives_up_after_retries() -> None:
     backend = _Scripted(["basura", "más basura"])
     with pytest.raises(AuditorError):
         asyncio.run(run_auditor(backend, _request(), SecurityOutput))
+
+
+def test_retryinfo_delay_is_used_with_bounded_jitter(monkeypatch: pytest.MonkeyPatch) -> None:
+    from sfgf_gatekeeper import backends
+
+    monkeypatch.setattr(backends.random, "uniform", lambda _a, _b: 1.0)
+    assert backends.retry_delay_seconds(AuditorError('RetryInfo retryDelay: "54.8s"')) == 54.8
+    assert backends._retry_wait(AuditorError('RetryInfo retryDelay: "54.8s"'), 15) == 54.8
+
+
+def test_backend_configura_presupuesto_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    # La firma se vigila con test_sdk_contract; este constructor retiene los límites configurados.
+    from sfgf_gatekeeper.backends import AntigravityBackend
+
+    backend = AntigravityBackend(max_input_tokens=100, max_model_calls=2)
+    assert backend._max_input_tokens == 100
+    assert backend._max_model_calls == 2

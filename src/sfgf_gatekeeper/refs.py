@@ -79,6 +79,7 @@ def _buscar(cuerpo: list[ast.stmt], nombres: list[str]) -> bool:
         if (
             isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef)
             and nodo.name == primero
+            and nodo.name.startswith("test_")
             and not resto
         ):
             return True
@@ -106,6 +107,8 @@ def check_test_ref(room: Path, ref: str) -> str | None:
         arbol = ast.parse(destino.read_text(encoding="utf-8"), filename=ruta)
     except (OSError, UnicodeDecodeError, SyntaxError) as exc:
         return f"{ref!r}: no se pudo analizar {ruta} ({type(exc).__name__})"
+    if not nombres[-1].startswith("test_"):
+        return f"{ref!r}: el método pytest debe llamarse test_*"
     if not _buscar(arbol.body, nombres):
         return f"{ref!r}: {ruta} no define {'::'.join(nombres)}"
     return None

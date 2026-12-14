@@ -102,3 +102,25 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 ## Versiones
 
 Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es la versión de este paquete; `0.1.0` corresponde a los reportes emitidos antes de la falla cerrada, la integridad del clean-room y la verificación de referencias.
+
+## Incidentes de infraestructura y cuota
+
+Un reporte con `evaluation_classification: INFRASTRUCTURE_INCIDENT` no es una evaluación formal de
+la Feature. Ocurre cuando falta un auditor obligatorio o éste no produce una salida válida, incluso
+si por ese motivo quedan propiedades `MISSING`. El reporte conserva la evidencia y rechaza la corrida,
+pero `--update-meta` no llama al registrador del Gate 2 ni incrementa `attempts`.
+
+El backend respeta `RetryInfo.retryDelay` cuando el proveedor lo entrega y aplica jitter acotado;
+solo registra el auditor, el tipo de espera y su duración, sin incluir respuestas ni credenciales.
+
+## Modelo y presupuesto Antigravity
+
+La dependencia está fijada exactamente en `google-antigravity==0.1.24`. Se puede seleccionar un ID
+sintácticamente válido con `--model` o la variable no secreta `GATEKEEPER_MODEL`; por ejemplo,
+`gemini-4-hydrogen`. El Gatekeeper no confirma que ese modelo esté disponible: la disponibilidad y
+la cuota dependen del proyecto del proveedor. No usa `effortLevel` de Kiro y no afirma que esa opción
+afecte CI. El SDK 0.1.24 no expone `thinking_level` en `LocalAgentConfig`, por lo que no se ofrece.
+
+`--max-input-tokens N` y `--max-model-calls N` se pasan al `BudgetConfig` del SDK para **cada
+auditor**. Son límites de la ejecución del agente, no una consulta ni una garantía del presupuesto
+de la cuenta. No se leen ni se imprimen credenciales.
