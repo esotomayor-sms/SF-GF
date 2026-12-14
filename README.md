@@ -51,6 +51,12 @@ siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una 
 bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
 `feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
 
+**Contenido del clean-room.** En el modo completo, la lista blanca copia el contrato, `src/`, `tests/`,
+`.kiro/steering/`, la configuración de build y migraciones, `scripts/sfgf` versionado y solo el documento
+operativo `docs/uvicorn-command.md`. No copia el resto de `docs/` ni prosa del constructor. En `spec-only`
+no copia código, tests, scripts ni documentos operativos. La denylist se aplica después de la copia en ambos
+modos.
+
 **Referencias verificadas.** Después de los auditores, el Gatekeeper comprueba contra el clean-room cada
 `implementation_refs` (el archivo existe y el rango de líneas es válido) y cada `test_refs` (el test está
 definido en ese archivo, por AST). Una referencia inexistente, o una cláusula `VERIFIED` sin ninguna

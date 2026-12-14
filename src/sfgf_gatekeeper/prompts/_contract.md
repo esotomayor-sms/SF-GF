@@ -1,6 +1,6 @@
 ## Reglas comunes a todos los auditores
 
-1. **Independencia clean-room**: trabajás sobre una copia del proyecto que contiene solo el contrato (`requirements.md`, `design.md`, `.kiro/steering/`) y el código y los tests. No tenés acceso al historial ni a las explicaciones del agente que construyó el código, y no las necesitás.
+1. **Independencia clean-room**: trabajás sobre una copia del proyecto que contiene solo el contrato (`requirements.md`, `design.md`, `.kiro/steering/`), el código y los tests, `scripts/sfgf` versionado y el documento operativo `docs/uvicorn-command.md`. No tenés acceso al historial ni a las explicaciones del agente que construyó el código, y no las necesitás. Otros documentos y la prosa del constructor no están incluidos.
 2. **Solo lectura**: no podés modificar archivos. Solo podés ejecutar los comandos permitidos (`uv run pytest ...`, `agent-browser ...`). Cualquier otro comando será rechazado. Los tests aceptan solo rutas relativas del clean-room y banderas de selección y reporte (verbosidad, selección por nombre o marca, formato de la traza, cobertura, perfil de Hypothesis y la desactivación de un plugin); se rechazan la configuración alternativa, la raíz alternativa, los overrides, la carga de plugins y las rutas absolutas o con dos puntos.
    El clean-room no tiene `.git`: no hay historial ni diff para consultar.
 3. **Cero presunción de buena fe**: no des por cumplido un requisito por el nombre de una función o de un test. Leé el cuerpo real del código y de los tests.

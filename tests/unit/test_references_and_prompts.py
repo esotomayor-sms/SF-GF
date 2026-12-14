@@ -323,6 +323,12 @@ def test_el_contrato_no_promete_git_en_un_clean_room_sin_historial() -> None:
     assert "no tiene `.git`" in " ".join(texto.split())
 
 
+def test_el_contrato_declara_las_rutas_versionadas_del_clean_room_completo() -> None:
+    texto = _prompt("_contract.md")
+    assert "`scripts/sfgf`" in texto
+    assert "`docs/uvicorn-command.md`" in texto
+
+
 def test_ningun_prompt_dice_que_se_puede_verificar_el_diff_de_una_remediacion() -> None:
     # El auditor no recibe el reporte anterior ni el historial: no puede verificar un diff.
     texto = " ".join(_prompt("_contract.md").split())

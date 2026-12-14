@@ -68,6 +68,7 @@ def test_spec_only_cleanroom_has_no_code(workspace: Path, tmp_path: Path) -> Non
     )
     assert not (room / "src").exists()
     assert not (room / "scripts").exists()
+    assert not (room / "docs").exists()
     assert (room / ".kiro/steering/tech.md").is_file()
 
 
@@ -94,10 +95,19 @@ def test_cleanroom_ignora_readme_fuera_del_workspace(workspace: Path, tmp_path: 
     assert not any(p.name == "secreto.md" for p in room.rglob("*"))
 
 
-def test_cleanroom_incluye_scripts_sfgf_versionados(workspace: Path, tmp_path: Path) -> None:
+def test_cleanroom_incluye_scripts_sfgf_y_documento_operativo_versionados(
+    workspace: Path, tmp_path: Path
+) -> None:
     assert "scripts/sfgf" in DEFAULT_ALLOWLIST
+    assert "docs/uvicorn-command.md" in DEFAULT_ALLOWLIST
     scripts = workspace / "scripts/sfgf"
     scripts.mkdir(parents=True)
     (scripts / "herramienta.py").write_text("pass\n", encoding="utf-8")
+    docs = workspace / "docs"
+    docs.mkdir()
+    (docs / "uvicorn-command.md").write_text("uv run uvicorn app:app\n", encoding="utf-8")
+    (docs / "notas-constructor.md").write_text("no copiar\n", encoding="utf-8")
     room = build_cleanroom(workspace, workspace / ".kiro/specs/FEAT-001-demo", tmp_path / "room")
     assert (room / "scripts/sfgf/herramienta.py").is_file()
+    assert (room / "docs/uvicorn-command.md").is_file()
+    assert not (room / "docs/notas-constructor.md").exists()

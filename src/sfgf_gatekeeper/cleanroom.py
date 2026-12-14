@@ -17,7 +17,9 @@ from pathlib import Path
 DEFAULT_ALLOWLIST: tuple[str, ...] = (
     "src",
     "tests",
+    # Herramientas versionadas y una única guía operativa citables en una auditoría completa.
     "scripts/sfgf",
+    "docs/uvicorn-command.md",
     ".kiro/steering",
     "docs/api/openapi.yaml",
     "docs/adr",
