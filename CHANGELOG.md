@@ -3,6 +3,9 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.3
+Publica con un tag inmutable la corrección revisada de falsos positivos: el clean-room completo incluye únicamente `scripts/sfgf` y `docs/uvicorn-command.md` como rutas adicionales versionadas; `spec-only`, la denylist y las verificaciones de referencias no cambian.
+
 ## 0.4.2
 No relaja el criterio del veredicto ni el schema del reporte (1.2). Corrige dos falsos positivos observados en Gate 2 intento 003.
 - Una cita de implementación puede terminar exactamente en la línea inmediatamente posterior al EOF real. El inicio sigue teniendo que existir y se rechazan rangos invertidos, rutas faltantes o que no son archivos y finales posteriores a EOF + 1.
