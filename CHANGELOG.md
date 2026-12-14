@@ -3,6 +3,9 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## Unreleased
+Restaura la guía operativa versionada `docs/uvicorn-command.md` en el clean-room completo. La regresión verifica la allowlist, la copia efectiva, la exclusión del resto de `docs/`, el contrato publicado y la exclusión de la guía y scripts en `spec-only`. No relaja la verificación de referencias ni el aislamiento del clean-room.
+
 ## 0.4.3
 Publica con un tag inmutable la corrección revisada de falsos positivos: el clean-room completo incluye únicamente `scripts/sfgf` y `docs/uvicorn-command.md` como rutas adicionales versionadas; `spec-only`, la denylist y las verificaciones de referencias no cambian.
 
