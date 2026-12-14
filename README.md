@@ -106,12 +106,15 @@ Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es l
 ## Incidentes de infraestructura y cuota
 
 Un reporte con `evaluation_classification: INFRASTRUCTURE_INCIDENT` no es una evaluación formal de
-la Feature. Ocurre cuando falta un auditor obligatorio o éste no produce una salida válida, incluso
-si por ese motivo quedan propiedades `MISSING`. El reporte conserva la evidencia y rechaza la corrida,
-pero `--update-meta` no llama al registrador del Gate 2 ni incrementa `attempts`.
+la Feature. Ocurre cuando falta un auditor obligatorio, éste no produce una salida válida o los
+informes funcional o de calidad omiten cláusulas o propiedades esperadas, incluso si por ese motivo
+quedan propiedades `MISSING`. El reporte conserva la evidencia y rechaza la corrida, pero
+`--update-meta` no llama al registrador del Gate 2 ni incrementa `attempts`.
 
-El backend respeta `RetryInfo.retryDelay` cuando el proveedor lo entrega y aplica jitter acotado;
-solo registra el auditor, el tipo de espera y su duración, sin incluir respuestas ni credenciales.
+El backend respeta `RetryInfo.retryDelay` cuando el proveedor lo entrega, usándolo como espera
+mínima y agregando solo jitter acotado no negativo. Sin esa señal usa backoff exponencial acotado.
+El diagnóstico del reintento contiene solo el auditor, el tipo de espera y la duración, sin
+respuestas ni credenciales.
 
 ## Modelo y presupuesto Antigravity
 
@@ -123,4 +126,5 @@ afecte CI. El SDK 0.1.24 no expone `thinking_level` en `LocalAgentConfig`, por l
 
 `--max-input-tokens N` y `--max-model-calls N` se pasan al `BudgetConfig` del SDK para **cada
 auditor**. Son límites de la ejecución del agente, no una consulta ni una garantía del presupuesto
-de la cuenta. No se leen ni se imprimen credenciales.
+de la cuenta. Ninguna prueba abre una sesión de agente, lee o imprime credenciales, ni realiza una
+llamada al proveedor.

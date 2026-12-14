@@ -134,6 +134,26 @@ async def _limitado[T](sem: asyncio.Semaphore, coro: Awaitable[T]) -> T:
         return await coro
 
 
+def _registrar_cobertura_incompleta(
+    errors: dict[str, str],
+    functional: FunctionalOutput | None,
+    quality: QualityOutput | None,
+    requirements: list[str],
+    properties: list[str],
+) -> None:
+    """Marca como incidente la omisión de cobertura obligatoria de un auditor válido."""
+    if functional is not None:
+        informados = {item.req_id for item in functional.requirements_traceability}
+        faltantes = sorted(set(requirements) - informados)
+        if faltantes:
+            errors["functional"] = "No informó cláusulas obligatorias: " + ", ".join(faltantes)
+    if quality is not None:
+        informadas = {item.prop_id for item in quality.pbt_properties}
+        faltantes = sorted(set(properties) - informadas)
+        if faltantes:
+            errors["quality"] = "No informó propiedades obligatorias: " + ", ".join(faltantes)
+
+
 def _problemas_de_identidad(identidad: Identidad) -> list[ProcessFinding]:
     return [
         ProcessFinding(
@@ -349,6 +369,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                         ),
                     )
                     qa_markdown = functional.qa_report_markdown if functional else None
+                    _registrar_cobertura_incompleta(errors, functional, quality, reqs, props)
                     if integridad := _integridad(room, antes):
                         process.append(integridad)
                     if errores_refs := verify_refs(

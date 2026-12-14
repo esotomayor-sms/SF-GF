@@ -180,25 +180,25 @@ class AntigravityBackend:
         self._max_input_tokens = max_input_tokens
         self._max_model_calls = max_model_calls
 
-    async def run(self, request: AuditorRequest) -> str:
-        try:
-            from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig
-            from google.antigravity.hooks import policy
-            from google.antigravity.types import BudgetConfig, BuiltinTools
-        except ImportError as exc:  # pragma: no cover - depende del entorno de CI
-            raise AuditorError(
-                "Falta el SDK de Antigravity: instalar con `uv sync --extra antigravity`."
-            ) from exc
-
+    def _config(
+        self,
+        request: AuditorRequest,
+        capabilities_config: Any,
+        local_agent_config: Any,
+        builtin_tools: Any,
+        policy: Any,
+        budget_config: Any,
+    ) -> Any:
+        """Construye la configuración sin abrir una sesión de agente."""
         workspace = str(request.cleanroom.resolve())
-        capabilities = CapabilitiesConfig(
+        capabilities = capabilities_config(
             enabled_tools=[
-                BuiltinTools.VIEW_FILE,
-                BuiltinTools.LIST_DIR,
-                BuiltinTools.FIND_FILE,
-                BuiltinTools.SEARCH_DIR,
-                BuiltinTools.RUN_COMMAND,
-                BuiltinTools.FINISH,
+                builtin_tools.VIEW_FILE,
+                builtin_tools.LIST_DIR,
+                builtin_tools.FIND_FILE,
+                builtin_tools.SEARCH_DIR,
+                builtin_tools.RUN_COMMAND,
+                builtin_tools.FINISH,
             ],
             enable_subagents=False,
         )
@@ -223,23 +223,43 @@ class AntigravityBackend:
         }
         if self._model:
             kwargs["model"] = self._model
-        if self._max_input_tokens or self._max_model_calls:
-            kwargs["budget_config"] = BudgetConfig(
+        if self._max_input_tokens is not None or self._max_model_calls is not None:
+            kwargs["budget_config"] = budget_config(
                 max_input_tokens=self._max_input_tokens, max_model_calls=self._max_model_calls
             )
-        config = LocalAgentConfig(**kwargs)
+        return local_agent_config(**kwargs)
+
+    async def run(self, request: AuditorRequest) -> str:
+        try:
+            from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig
+            from google.antigravity.hooks import policy
+            from google.antigravity.types import BudgetConfig, BuiltinTools
+        except ImportError as exc:  # pragma: no cover - depende del entorno de CI
+            raise AuditorError(
+                "Falta el SDK de Antigravity: instalar con `uv sync --extra antigravity`."
+            ) from exc
+
+        config = self._config(
+            request,
+            CapabilitiesConfig,
+            LocalAgentConfig,
+            BuiltinTools,
+            policy,
+            BudgetConfig,
+        )
         try:
             async with Agent(config) as agent:
                 response = await agent.chat(request.task)
                 return str(await response.text())
         except Exception as exc:  # pragma: no cover - depende del servicio externo
-            raise AuditorError(f"Falló la ejecución del auditor {request.name}: {exc}") from exc
+            raise AuditorError(_provider_error(request.name, exc)) from None
 
 
 _TRANSITORIO = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE")
 _ESPERA_INICIAL_S = 15.0
 _ESPERA_MAXIMA_S = 60.0
 _RETRY_DELAY = re.compile(r"retryDelay[\"']?\s*[:=]\s*[\"']?(?P<seconds>\d+(?:\.\d+)?)s", re.I)
+_JITTER_MAXIMO_S = 1.0
 
 
 def retry_delay_seconds(exc: BaseException) -> float | None:
@@ -248,9 +268,21 @@ def retry_delay_seconds(exc: BaseException) -> float | None:
     return float(match["seconds"]) if match else None
 
 
+def _provider_error(name: str, exc: BaseException) -> str:
+    """Resume un error remoto sin conservar su payload ni datos de la petición."""
+    if _TRANSITORIO.search(str(exc)):
+        delay = retry_delay_seconds(exc)
+        if delay is not None:
+            return f"auditor {name}: error transitorio con RetryInfo retryDelay: {delay}s"
+        return f"auditor {name}: error transitorio del proveedor"
+    return f"auditor {name}: error del proveedor ({type(exc).__name__})"
+
+
 def _retry_wait(exc: BaseException, fallback: float) -> float:
-    delay = retry_delay_seconds(exc) or fallback
-    return min(delay * random.uniform(0.8, 1.2), _ESPERA_MAXIMA_S)  # noqa: S311
+    hint = retry_delay_seconds(exc)
+    if hint is not None:
+        return hint + random.uniform(0.0, _JITTER_MAXIMO_S)  # noqa: S311
+    return min(fallback * random.uniform(0.8, 1.2), _ESPERA_MAXIMA_S)  # noqa: S311
 
 
 def es_error_transitorio(exc: BaseException) -> bool:

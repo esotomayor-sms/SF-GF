@@ -397,15 +397,64 @@ def test_cli_un_cleanroom_roto_ya_no_sale_con_2_sin_reporte(
     assert "GK-CLEANROOM-001" in _ids(_reporte(workspace))
 
 
-@pytest.mark.parametrize(
-    "error", [AuditorError("Error 429 quota"), AuditorError("respuesta no JSON")]
-)
-def test_error_de_auditor_es_incidente_y_no_consumo_intento(
-    workspace: Path, error: Exception
-) -> None:
-    resultado = _correr(workspace, backend=_Explota("quality", error))
+class _Salidas:
+    """Backend local que sustituye respuestas puntuales sin invocar un proveedor."""
+
+    def __init__(self, respuestas: dict[str, list[str]]) -> None:
+        self._respuestas = respuestas
+        self._real: AuditorBackend = FixtureBackend(FIXTURES / "auditors_ok")
+
+    async def run(self, request: AuditorRequest) -> str:
+        if respuestas := self._respuestas.get(request.name):
+            return respuestas.pop(0)
+        return await self._real.run(request)
+
+
+def _attempts(workspace: Path) -> int:
+    meta = yaml.safe_load(_meta_path(workspace).read_text(encoding="utf-8"))
+    return meta["lifecycle"]["gate_2_antigravity_validation"]["attempts"]
+
+
+def test_429_agotado_es_incidente_y_no_consumo_intento(workspace: Path) -> None:
+    resultado = _correr(
+        workspace,
+        backend=_Explota("quality", AuditorError("Error 429 quota")),
+        quota_retries=0,
+    )
+    assert resultado.exit_code == 1
     assert resultado.report["evaluation_classification"] == "INFRASTRUCTURE_INCIDENT"
-    gate = yaml.safe_load(_meta_path(workspace).read_text(encoding="utf-8"))["lifecycle"][
-        "gate_2_antigravity_validation"
-    ]
-    assert gate["attempts"] == 0
+    assert resultado.report["summary"]["auditor_errors"] == 1
+    assert any(item["status"] == "MISSING" for item in resultado.report["pbt_properties"])
+    assert _attempts(workspace) == 0
+
+
+def test_no_json_tras_reintento_de_formato_es_incidente(workspace: Path) -> None:
+    resultado = _correr(
+        workspace,
+        backend=_Salidas({"quality": ["no es JSON", "todavía no es JSON"]}),
+    )
+    assert resultado.exit_code == 1
+    assert resultado.report["evaluation_classification"] == "INFRASTRUCTURE_INCIDENT"
+    assert resultado.report["summary"]["auditor_errors"] == 1
+    assert _attempts(workspace) == 0
+
+
+@pytest.mark.parametrize(
+    ("auditor", "campo", "clave"),
+    [
+        ("functional", "requirements_traceability", "requirements_traceability"),
+        ("quality", "pbt_properties", "pbt_properties"),
+    ],
+)
+def test_cobertura_obligatoria_incompleta_es_incidente_y_preserva_missing(
+    workspace: Path, auditor: str, campo: str, clave: str
+) -> None:
+    salida = json.loads((FIXTURES / "auditors_ok" / f"{auditor}.json").read_text(encoding="utf-8"))
+    salida[campo] = []
+    resultado = _correr(workspace, backend=_Salidas({auditor: [json.dumps(salida)]}))
+    reporte = resultado.report
+    assert resultado.exit_code == 1
+    assert reporte["evaluation_classification"] == "INFRASTRUCTURE_INCIDENT"
+    assert reporte["summary"]["auditor_errors"] == 1
+    assert any(item["status"] == "MISSING" for item in reporte[clave])
+    assert _attempts(workspace) == 0

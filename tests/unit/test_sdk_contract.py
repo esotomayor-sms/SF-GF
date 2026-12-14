@@ -134,3 +134,7 @@ def test_pyproject_acota_la_version_del_sdk() -> None:
 
 def test_budget_config_expone_los_limites_que_pasa_el_backend() -> None:
     assert _campos(BudgetConfig) >= {"max_input_tokens", "max_model_calls"}
+
+
+def test_local_agent_config_no_expone_thinking_level() -> None:
+    assert "thinking_level" not in _campos(LocalAgentConfig)

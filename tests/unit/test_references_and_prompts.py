@@ -314,6 +314,7 @@ def test_la_regla_de_referencias_describe_lo_que_el_codigo_hace_de_verdad() -> N
     texto = " ".join(_prompt("_contract.md").split())
     assert "el proceso las verifica por script" not in texto
     assert "Gatekeeper verifica" in texto
+    assert "Clase::test_metodo" in texto
     assert "hallazgo `GK-REFS`" in texto
 
 

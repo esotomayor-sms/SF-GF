@@ -263,3 +263,11 @@ def test_cli_valida_modelo_hydrogen_desde_la_opcion() -> None:
     assert args.model == "gemini-4-hydrogen"
     with pytest.raises(SystemExit):
         cli._parser().parse_args(["run", "--spec", "x", "--model", "Gemini-4-hydrogen"])
+
+
+def test_cli_valida_modelo_hydrogen_desde_el_entorno(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATEKEEPER_MODEL", "gemini-4-hydrogen")
+    assert cli._parser().parse_args(["run", "--spec", "x"]).model == "gemini-4-hydrogen"
+    monkeypatch.setenv("GATEKEEPER_MODEL", "Gemini-4-hydrogen")
+    with pytest.raises(SystemExit):
+        cli._parser().parse_args(["run", "--spec", "x"])

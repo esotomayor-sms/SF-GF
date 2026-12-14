@@ -92,18 +92,65 @@ def test_gives_up_after_retries() -> None:
         asyncio.run(run_auditor(backend, _request(), SecurityOutput))
 
 
-def test_retryinfo_delay_is_used_with_bounded_jitter(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retryinfo_delay_is_never_shorter_than_provider_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from sfgf_gatekeeper import backends
 
     monkeypatch.setattr(backends.random, "uniform", lambda _a, _b: 1.0)
-    assert backends.retry_delay_seconds(AuditorError('RetryInfo retryDelay: "54.8s"')) == 54.8
-    assert backends._retry_wait(AuditorError('RetryInfo retryDelay: "54.8s"'), 15) == 54.8
+    error = AuditorError('RetryInfo retryDelay: "54.820776436s"')
+    assert backends.retry_delay_seconds(error) == 54.820776436
+    assert backends._retry_wait(error, 15) >= 54.820776436
 
 
-def test_backend_configura_presupuesto_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
-    # La firma se vigila con test_sdk_contract; este constructor retiene los límites configurados.
+def test_backend_configura_presupuesto_sdk_sin_abrir_sesion() -> None:
     from sfgf_gatekeeper.backends import AntigravityBackend
 
+    class Capabilities:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    class LocalConfig:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    class Budget:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    class Tools:
+        VIEW_FILE = "view"
+        LIST_DIR = "list"
+        FIND_FILE = "find"
+        SEARCH_DIR = "search"
+        RUN_COMMAND = "run"
+        FINISH = "finish"
+
+    class Policy:
+        @staticmethod
+        def deny_all() -> str:
+            return "deny"
+
+        @staticmethod
+        def allow(*args: object, **kwargs: object) -> tuple[object, ...]:
+            return (*args, *kwargs.items())
+
+        @staticmethod
+        def workspace_only(workspaces: list[str]) -> list[list[str]]:
+            return [workspaces]
+
     backend = AntigravityBackend(max_input_tokens=100, max_model_calls=2)
-    assert backend._max_input_tokens == 100
-    assert backend._max_model_calls == 2
+    config = backend._config(_request(), Capabilities, LocalConfig, Tools, Policy, Budget)
+    assert config.kwargs["budget_config"].kwargs == {
+        "max_input_tokens": 100,
+        "max_model_calls": 2,
+    }
+
+
+def test_provider_error_omits_provider_payload() -> None:
+    from sfgf_gatekeeper import backends
+
+    error = RuntimeError('Error 429 api_key=not-for-logs RetryInfo retryDelay: "54.8s"')
+    diagnostic = backends._provider_error("quality", error)
+    assert diagnostic == "auditor quality: error transitorio con RetryInfo retryDelay: 54.8s"
+    assert "not-for-logs" not in diagnostic
