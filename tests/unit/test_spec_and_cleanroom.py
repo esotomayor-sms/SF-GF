@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from sfgf_gatekeeper.cleanroom import CleanroomError, build_cleanroom
+from sfgf_gatekeeper.cleanroom import DEFAULT_ALLOWLIST, CleanroomError, build_cleanroom
 from sfgf_gatekeeper.spec import extract_property_ids, extract_requirement_ids
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "spec"
@@ -67,6 +67,7 @@ def test_spec_only_cleanroom_has_no_code(workspace: Path, tmp_path: Path) -> Non
         workspace, workspace / ".kiro/specs/FEAT-001-demo", tmp_path / "room", include_code=False
     )
     assert not (room / "src").exists()
+    assert not (room / "scripts").exists()
     assert (room / ".kiro/steering/tech.md").is_file()
 
 
@@ -94,6 +95,7 @@ def test_cleanroom_ignora_readme_fuera_del_workspace(workspace: Path, tmp_path: 
 
 
 def test_cleanroom_incluye_scripts_sfgf_versionados(workspace: Path, tmp_path: Path) -> None:
+    assert "scripts/sfgf" in DEFAULT_ALLOWLIST
     scripts = workspace / "scripts/sfgf"
     scripts.mkdir(parents=True)
     (scripts / "herramienta.py").write_text("pass\n", encoding="utf-8")

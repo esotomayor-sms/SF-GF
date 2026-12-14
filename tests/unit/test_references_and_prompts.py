@@ -393,8 +393,18 @@ def test_rango_que_solo_sobrepasa_eof_se_normaliza(tmp_path: Path) -> None:
     assert check_implementation_ref(room, "modulo.py:2-3") is None
 
 
-def test_rango_que_empieza_despues_de_eof_se_rechaza(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("ref", "motivo"),
+    [
+        ("modulo.py:3-3", "fuera de rango"),  # el inicio no puede ser el EOF normalizado
+        ("modulo.py:2-4", "fuera de rango"),  # solo se permite terminar exactamente en EOF + 1
+        ("modulo.py:3-2", "rango invertido"),  # un rango invertido no se normaliza
+    ],
+)
+def test_normalizacion_eof_no_acepta_referencias_inventadas(
+    tmp_path: Path, ref: str, motivo: str
+) -> None:
     room = tmp_path / "room"
     room.mkdir()
     (room / "modulo.py").write_text("uno\ndos\n", encoding="utf-8")
-    assert "fuera de rango" in (check_implementation_ref(room, "modulo.py:3-4") or "")
+    assert motivo in (check_implementation_ref(room, ref) or "")

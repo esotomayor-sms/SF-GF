@@ -3,6 +3,12 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## Unreleased
+No relaja el criterio del veredicto ni el schema del reporte (1.2). Corrige dos falsos positivos observados en Gate 2 intento 003.
+- Una cita de implementación puede terminar exactamente en la línea inmediatamente posterior al EOF real. El inicio sigue teniendo que existir y se rechazan rangos invertidos, rutas faltantes o que no son archivos y finales posteriores a EOF + 1.
+- El clean-room completo incluye `scripts/sfgf` versionado para que las herramientas y tests que realmente recibe el auditor no se reporten falsamente como ausentes. El modo `spec-only` sigue sin copiar código, y la lista blanca y la denylist permanecen vigentes.
+- Las regresiones cubren los límites de rangos y la selección del clean-room. La corrección no suprime hallazgos reales ni relaja controles de existencia, AST de tests o aislamiento del clean-room.
+
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
 - A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del
