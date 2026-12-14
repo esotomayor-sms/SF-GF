@@ -55,6 +55,8 @@ class GateConfig:
     max_attempts: int = 3
     concurrency: int = 3
     quota_retries: int = 3
+    max_auditor_input_chars: int | None = None
+    max_auditor_model_calls: int | None = None
     preview_url: str | None = None
     commit: str | None = None
 
@@ -249,6 +251,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                             ),
                             SpecOnlyOutput,
                             quota_retries=cfg.quota_retries,
+                            max_input_chars=cfg.max_auditor_input_chars,
+                            max_model_calls=cfg.max_auditor_model_calls,
                         ),
                     ),
                     "spec_only",
@@ -309,6 +313,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                                     ),
                                     FunctionalOutput,
                                     quota_retries=cfg.quota_retries,
+                                    max_input_chars=cfg.max_auditor_input_chars,
+                                    max_model_calls=cfg.max_auditor_model_calls,
                                 ),
                             ),
                             "functional",
@@ -326,6 +332,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                                     ),
                                     QualityOutput,
                                     quota_retries=cfg.quota_retries,
+                                    max_input_chars=cfg.max_auditor_input_chars,
+                                    max_model_calls=cfg.max_auditor_model_calls,
                                 ),
                             ),
                             "quality",
@@ -343,6 +351,8 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                                     ),
                                     SecurityOutput,
                                     quota_retries=cfg.quota_retries,
+                                    max_input_chars=cfg.max_auditor_input_chars,
+                                    max_model_calls=cfg.max_auditor_model_calls,
                                 ),
                             ),
                             "security",

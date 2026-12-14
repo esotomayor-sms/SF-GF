@@ -9,6 +9,7 @@ Cambia la clasificación del reporte a schema 1.3.
 - El reporte incluye `classification`; `GATE_2_RESULT` es la única clasificación que puede actualizar `feature-meta.yaml`.
 - Los reintentos 429/503 respetan `RetryInfo`/`retry after`, agregan jitter positivo y guardan solo diagnóstico saneado, sin el cuerpo del proveedor.
 - Solo `gemini-4-hydrogen` es un valor aceptado por `--model`; el SDK queda fijado exactamente en `google-antigravity==0.1.24`.
+- `--max-auditor-input-chars` y `--max-auditor-model-calls` permiten limitar por auditor el tamaño de la entrada y las llamadas al modelo, incluidos los reintentos; sin opciones no cambia el patrón previo.
 - Las referencias de pytest admiten métodos dentro de clases (`archivo.py::Clase::test_metodo`).
 
 ## 0.4.0

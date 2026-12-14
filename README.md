@@ -39,6 +39,8 @@ uv run sfgf-gatekeeper run \
 | `--profile python-uv` | Perfil de comandos del pre-flight (definido acá, no en el producto) |
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
+| `--max-auditor-input-chars N` | Tope opcional por auditor para los caracteres de prompt y tarea |
+| `--max-auditor-model-calls N` | Tope opcional por auditor para llamadas al modelo, incluidos reintentos |
 
 Códigos de salida: `0` APPROVED · `1` REJECTED o incidente · `2` error de uso o configuración.
 
@@ -73,6 +75,9 @@ clean-room; sí cuentan el código, los tests, el steering y el contrato.
 
 ### Credenciales de Antigravity
 Según el SDK: `GEMINI_API_KEY`, o Vertex con `GOOGLE_GENAI_USE_VERTEXAI=True`, `GOOGLE_CLOUD_PROJECT` y `GOOGLE_CLOUD_LOCATION` (ADC). En CI se recomienda Workload Identity en lugar de claves.
+
+### Cuota y diagnóstico del proveedor
+Los 429/503 se reintentan dentro del límite configurado, respetando `RetryInfo` o `retry after` y un jitter positivo. Los logs y reportes conservan solo una categoría saneada; nunca el cuerpo de respuesta del proveedor. Un 429 no revela presupuesto ni cuota restante. La cuota y facturación se consultan únicamente en la consola autorizada de uso/facturación de Google, sin registrar ni probar credenciales. Los límites opcionales `--max-auditor-input-chars` y `--max-auditor-model-calls` se aplican individualmente a cada auditor; omitirlos preserva el patrón de llamadas actual.
 
 ## Regla de decisión
 

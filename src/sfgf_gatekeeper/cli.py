@@ -64,6 +64,16 @@ def _parser() -> argparse.ArgumentParser:
         default=3,
         help="Reintentos con espera creciente ante cuota agotada (429) o alta demanda (503)",
     )
+    run.add_argument(
+        "--max-auditor-input-chars",
+        type=_entero(1),
+        help="Máximo de caracteres de prompt y tarea por auditor; sin límite por defecto",
+    )
+    run.add_argument(
+        "--max-auditor-model-calls",
+        type=_entero(1),
+        help="Límite por auditor de llamadas al modelo, incluidos reintentos",
+    )
     run.add_argument("--preview-url")
     run.add_argument("--commit", help="SHA evaluado (por defecto, git rev-parse HEAD)")
     run.add_argument(
@@ -110,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
         max_attempts=args.max_attempts,
         concurrency=args.concurrency,
         quota_retries=args.quota_retries,
+        max_auditor_input_chars=args.max_auditor_input_chars,
+        max_auditor_model_calls=args.max_auditor_model_calls,
         preview_url=args.preview_url,
         commit=args.commit,
     )

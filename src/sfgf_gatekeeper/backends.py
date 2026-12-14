@@ -66,6 +66,19 @@ class AuditorBackend(Protocol):
     async def run(self, request: AuditorRequest) -> str: ...
 
 
+@dataclass
+class _CallBudget:
+    """Cuenta llamadas al modelo por auditor, incluidos los reintentos."""
+
+    max_calls: int | None
+    used_calls: int = 0
+
+    def consume(self, auditor: str) -> None:
+        if self.max_calls is not None and self.used_calls >= self.max_calls:
+            raise AuditorError(f"auditor {auditor}: model call limit exceeded")
+        self.used_calls += 1
+
+
 _PYTEST_PREFIJOS = (("uv", "run", "pytest"), ("uv", "run", "python", "-m", "pytest"))
 _BROWSER_PREFIJO = ("agent-browser",)
 # Banderas de `pytest` sin valor que solo cambian qué se muestra o cuánto se ejecuta.
@@ -272,11 +285,17 @@ async def _dormir(segundos: float) -> None:
     await asyncio.sleep(segundos)
 
 
-async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retries: int) -> str:
+async def _ejecutar(
+    backend: AuditorBackend,
+    request: AuditorRequest,
+    quota_retries: int,
+    call_budget: _CallBudget,
+) -> str:
     """`backend.run` con espera creciente ante errores transitorios del proveedor."""
     espera = _ESPERA_INICIAL_S
     for intento in range(quota_retries + 1):
         try:
+            call_budget.consume(request.name)
             return await backend.run(request)
         except AuditorError as exc:
             if intento == quota_retries or not es_error_transitorio(exc):
@@ -294,22 +313,42 @@ async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retr
     raise AssertionError("inalcanzable")  # pragma: no cover
 
 
+def _validar_limite(valor: int | None, nombre: str) -> None:
+    if valor is not None and valor < 1:
+        raise ValueError(f"{nombre} debe ser al menos 1")
+
+
+def _verificar_tamano_de_entrada(request: AuditorRequest, limite: int | None) -> None:
+    if limite is None:
+        return
+    tamano = len(request.system_prompt) + len(request.task)
+    if tamano > limite:
+        raise AuditorError(f"auditor {request.name}: input size limit exceeded")
+
+
 async def run_auditor[T: BaseModel](
     backend: AuditorBackend,
     request: AuditorRequest,
     model: type[T],
     retries: int = 1,
     quota_retries: int = 0,
+    max_input_chars: int | None = None,
+    max_model_calls: int | None = None,
 ) -> T:
     """Ejecuta un auditor y valida su salida.
 
     `retries` repite si el formato es inválido; `quota_retries`, si el proveedor responde con
-    cuota agotada o alta demanda (con espera creciente).
+    cuota agotada o alta demanda (con espera creciente). Los límites opcionales se aplican por
+    auditor e incluyen los reintentos; omitirlos conserva el patrón de llamadas anterior.
     """
+    _validar_limite(max_input_chars, "max_input_chars")
+    _validar_limite(max_model_calls, "max_model_calls")
+    call_budget = _CallBudget(max_model_calls)
     last_error: AuditorError | None = None
     current = request
     for _ in range(retries + 1):
-        text = await _ejecutar(backend, current, quota_retries)
+        _verificar_tamano_de_entrada(current, max_input_chars)
+        text = await _ejecutar(backend, current, quota_retries, call_budget)
         try:
             return parse_auditor_output(text, model)
         except AuditorError as exc:

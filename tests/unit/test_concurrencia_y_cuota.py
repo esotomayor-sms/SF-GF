@@ -235,21 +235,46 @@ def test_run_gate_sin_reintentos_registra_el_error_y_rechaza(
     assert sin_esperas == []
 
 
+def test_gate_config_applies_input_limit_to_each_auditor(workspace: Path) -> None:
+    contador = _Contador()
+    _correr(workspace, contador, max_auditor_input_chars=1)
+    reporte = json.loads((workspace / SPEC / "validation-report.json").read_text("utf-8"))
+    assert reporte["classification"] == "INFRASTRUCTURE_INCIDENT"
+    assert reporte["summary"]["auditor_errors"] == 3
+    assert contador.maximo == 0
+
+
 # --- CLI -----------------------------------------------------------------------------------------
 
 
 def test_la_cli_acepta_concurrency_y_quota_retries() -> None:
     args = cli._parser().parse_args(
-        ["run", "--spec", "x", "--concurrency", "1", "--quota-retries", "5"]
+        [
+            "run",
+            "--spec",
+            "x",
+            "--concurrency",
+            "1",
+            "--quota-retries",
+            "5",
+            "--max-auditor-input-chars",
+            "1000",
+            "--max-auditor-model-calls",
+            "2",
+        ]
     )
     assert args.concurrency == 1
     assert args.quota_retries == 5
+    assert args.max_auditor_input_chars == 1000
+    assert args.max_auditor_model_calls == 2
 
 
 def test_la_cli_tiene_valores_por_defecto_razonables() -> None:
     args = cli._parser().parse_args(["run", "--spec", "x"])
     assert args.concurrency == 3
     assert args.quota_retries == 3
+    assert args.max_auditor_input_chars is None
+    assert args.max_auditor_model_calls is None
 
 
 @pytest.mark.parametrize("valor", ["0", "-1", "abc"])

@@ -92,6 +92,27 @@ def test_gives_up_after_retries() -> None:
         asyncio.run(run_auditor(backend, _request(), SecurityOutput))
 
 
+def test_input_limit_rejects_before_calling_the_backend() -> None:
+    backend = _Scripted(['{"findings": []}'])
+    with pytest.raises(AuditorError, match="input size limit"):
+        asyncio.run(
+            run_auditor(
+                backend,
+                _request(),
+                SecurityOutput,
+                max_input_chars=len("prompt") + len("tarea") - 1,
+            )
+        )
+    assert backend.tasks == []
+
+
+def test_model_call_limit_includes_output_format_retries() -> None:
+    backend = _Scripted(["basura", '{"findings": []}'])
+    with pytest.raises(AuditorError, match="model call limit"):
+        asyncio.run(run_auditor(backend, _request(), SecurityOutput, max_model_calls=1))
+    assert len(backend.tasks) == 1
+
+
 class _FailsThenPasses:
     def __init__(self) -> None:
         self.calls = 0
@@ -126,6 +147,27 @@ def test_429_retryinfo_uses_delay_with_jitter_and_no_raw_diagnostic(
         backends.sanitized_diagnostic(AuditorError("429 secret-response-body"))
         == "provider quota exhausted (HTTP 429)"
     )
+
+
+def test_model_call_limit_includes_provider_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    from sfgf_gatekeeper import backends
+
+    async def no_sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(backends, "_dormir", no_sleep)
+    backend = _FailsThenPasses()
+    with pytest.raises(AuditorError, match="model call limit"):
+        asyncio.run(
+            run_auditor(
+                backend,
+                _request(),
+                SecurityOutput,
+                quota_retries=1,
+                max_model_calls=1,
+            )
+        )
+    assert backend.calls == 1
 
 
 @pytest.mark.parametrize("model", ["gemini-4-hydrogen", None])
