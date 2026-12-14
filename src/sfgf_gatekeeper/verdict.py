@@ -22,6 +22,7 @@ from .models import (
     Mode,
     PropertyItem,
     QualityOutput,
+    RunClassification,
     SecurityOutput,
     Severity,
     SpecOnlyOutput,
@@ -65,6 +66,7 @@ class GateInputs:
 @dataclass
 class GateOutcome:
     verdict: str
+    classification: RunClassification
     traceability: list[TraceItem]
     properties: list[PropertyItem]
     findings: list[Finding]
@@ -306,4 +308,11 @@ def evaluate(inputs: GateInputs) -> GateOutcome:
         "low_count": counts[Severity.LOW],
         "auditor_errors": len(inputs.auditor_errors),
     }
-    return GateOutcome("APPROVED" if approved else "REJECTED", trace, props, findings, summary)
+    classification = (
+        RunClassification.INFRASTRUCTURE_INCIDENT
+        if inputs.auditor_errors
+        else RunClassification.GATE_2_RESULT
+    )
+    return GateOutcome(
+        "APPROVED" if approved else "REJECTED", classification, trace, props, findings, summary
+    )

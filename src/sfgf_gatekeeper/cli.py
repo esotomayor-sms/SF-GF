@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import __version__
-from .backends import AntigravityBackend, AuditorBackend, FixtureBackend
+from .backends import AntigravityBackend, AuditorBackend, FixtureBackend, validate_model
 from .models import Mode
 from .orchestrator import GateConfig, run_gate
 from .preflight import PROFILES
@@ -45,7 +45,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--mode", choices=[m.value for m in Mode], default=Mode.FULL.value)
     run.add_argument("--backend", choices=["antigravity", "fixtures"], default="antigravity")
     run.add_argument("--fixtures-dir", type=Path, help="Requerido con --backend fixtures")
-    run.add_argument("--model", help="Modelo para los auditores de Antigravity (opcional)")
+    run.add_argument("--model", type=validate_model, help="Modelo permitido: gemini-4-hydrogen")
     run.add_argument("--profile", choices=sorted(PROFILES), default="python-uv")
     run.add_argument("--output-dir", type=Path, help="Por defecto, la carpeta de la Spec")
     run.add_argument(

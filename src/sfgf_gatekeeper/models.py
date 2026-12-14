@@ -34,6 +34,11 @@ class Mode(StrEnum):
     SPEC_ONLY = "spec-only"
 
 
+class RunClassification(StrEnum):
+    GATE_2_RESULT = "GATE_2_RESULT"
+    INFRASTRUCTURE_INCIDENT = "INFRASTRUCTURE_INCIDENT"
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

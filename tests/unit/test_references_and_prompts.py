@@ -384,3 +384,11 @@ def test_el_cleanroom_real_no_trae_git(workspace: Path, tmp_path: Path) -> None:
     (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     sala = build_cleanroom(workspace, workspace / SPEC, tmp_path / "sala")
     assert not (sala / ".git").exists()
+
+
+def test_class_pytest_method_reference_is_accepted(room: Path) -> None:
+    test = room / "tests/test_mod.py"
+    test.write_text(
+        "class TestPersona:\n    def test_alta(self):\n        pass\n", encoding="utf-8"
+    )
+    assert check_test_ref(room, "tests/test_mod.py::TestPersona::test_alta") is None

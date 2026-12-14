@@ -12,7 +12,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from .backends import AuditorBackend, AuditorRequest, run_auditor
+from .backends import AuditorBackend, AuditorRequest, run_auditor, sanitized_diagnostic
 from .cleanroom import (
     CleanroomError,
     build_cleanroom,
@@ -26,6 +26,7 @@ from .models import (
     FunctionalOutput,
     Mode,
     QualityOutput,
+    RunClassification,
     SecurityOutput,
     Severity,
     SpecOnlyOutput,
@@ -123,8 +124,8 @@ async def _guarded[T](coro: Awaitable[T], name: str, errors: dict[str, str]) -> 
     try:
         return await coro
     except Exception as exc:  # el SDK, la red o un timeout no pueden tumbar el Gate
-        log.warning("el auditor %s falló: %s", name, _detalle(exc))
-        errors[name] = _detalle(exc)
+        log.warning("el auditor %s falló: %s", name, sanitized_diagnostic(exc))
+        errors[name] = sanitized_diagnostic(exc)
         return None
 
 
@@ -348,6 +349,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                             errors,
                         ),
                     )
+                    _registrar_salidas_incompletas(functional, quality, reqs, props, errors)
                     qa_markdown = functional.qa_report_markdown if functional else None
                     if integridad := _integridad(room, antes):
                         process.append(integridad)
@@ -373,7 +375,13 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
 
     new_status: str | None = None
     # `identidad.legible` es falso si el meta no se pudo leer: ya figura como hallazgo y no se toca.
-    if cfg.update_meta and cfg.mode is Mode.FULL and meta_path.is_file() and identidad.legible:
+    if (
+        cfg.update_meta
+        and cfg.mode is Mode.FULL
+        and report["classification"] == RunClassification.GATE_2_RESULT.value
+        and meta_path.is_file()
+        and identidad.legible
+    ):
         try:
             new_status = update_feature_meta(
                 meta_path,
@@ -399,6 +407,24 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
     return GateResult(
         report=report, exit_code=0 if report["verdict"] == "APPROVED" else 1, new_status=new_status
     )
+
+
+def _registrar_salidas_incompletas(
+    functional: FunctionalOutput | None,
+    quality: QualityOutput | None,
+    requirements: list[str],
+    properties: list[str],
+    errors: dict[str, str],
+) -> None:
+    """Mandatory auditors must cover requested items; omissions are infrastructure incidents."""
+    if functional is not None:
+        missing = set(requirements) - {item.req_id for item in functional.requirements_traceability}
+        if missing:
+            errors["functional"] = "auditor output incomplete: missing requirement coverage"
+    if quality is not None:
+        missing = set(properties) - {item.prop_id for item in quality.pbt_properties}
+        if missing:
+            errors["quality"] = "auditor output incomplete: missing property coverage"
 
 
 _MAX_NOMBRES = 8

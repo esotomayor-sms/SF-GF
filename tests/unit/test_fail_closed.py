@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from sfgf_gatekeeper import cli, orchestrator
-from sfgf_gatekeeper.backends import AuditorBackend, AuditorRequest, FixtureBackend
+from sfgf_gatekeeper.backends import AuditorBackend, AuditorError, AuditorRequest, FixtureBackend
 from sfgf_gatekeeper.cli import main
 from sfgf_gatekeeper.models import Mode
 from sfgf_gatekeeper.orchestrator import GateConfig, GateResult, run_gate
@@ -395,3 +395,36 @@ def test_cli_un_cleanroom_roto_ya_no_sale_con_2_sin_reporte(
     )
     assert codigo == 1
     assert "GK-CLEANROOM-001" in _ids(_reporte(workspace))
+
+
+def test_auditor_incident_preserves_missing_evidence_and_does_not_register_attempt(
+    workspace: Path,
+) -> None:
+    resultado = _correr(workspace, backend=_Explota("functional", AuditorError("HTTP 429 body")))
+    reporte = _reporte(workspace)
+    assert resultado.exit_code == 1
+    assert reporte["classification"] == "INFRASTRUCTURE_INCIDENT"
+    assert reporte["summary"]["auditor_errors"] == 1  # type: ignore[index]
+    assert all(item["status"] == "MISSING" for item in reporte["requirements_traceability"])  # type: ignore[index]
+    gate = yaml.safe_load(_meta_path(workspace).read_text(encoding="utf-8"))["lifecycle"][
+        "gate_2_antigravity_validation"
+    ]
+    assert gate["attempts"] == 0
+
+
+def test_incomplete_mandatory_auditor_is_incident_not_gate2_attempt(
+    workspace: Path, tmp_path: Path
+) -> None:
+    source = FIXTURES / "auditors_ok"
+    fixtures = tmp_path / "incomplete"
+    shutil.copytree(source, fixtures)
+    (fixtures / "functional.json").write_text(
+        '{"requirements_traceability": [], "findings": []}', encoding="utf-8"
+    )
+    resultado = _correr(workspace, backend=FixtureBackend(fixtures))
+    assert resultado.report["classification"] == "INFRASTRUCTURE_INCIDENT"
+    assert resultado.report["summary"]["auditor_errors"] == 1  # type: ignore[index]
+    gate = yaml.safe_load(_meta_path(workspace).read_text(encoding="utf-8"))["lifecycle"][
+        "gate_2_antigravity_validation"
+    ]
+    assert gate["attempts"] == 0

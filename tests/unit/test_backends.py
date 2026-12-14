@@ -90,3 +90,53 @@ def test_gives_up_after_retries() -> None:
     backend = _Scripted(["basura", "más basura"])
     with pytest.raises(AuditorError):
         asyncio.run(run_auditor(backend, _request(), SecurityOutput))
+
+
+class _FailsThenPasses:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def run(self, request: AuditorRequest) -> str:
+        self.calls += 1
+        if self.calls == 1:
+            raise AuditorError("HTTP 429 RetryInfo retry_delay 12.5 secret-response-body")
+        return '{"findings": []}'
+
+
+def test_429_retryinfo_uses_delay_with_jitter_and_no_raw_diagnostic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sfgf_gatekeeper import backends
+
+    delays: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        delays.append(seconds)
+
+    monkeypatch.setattr(backends, "_dormir", sleep)
+    monkeypatch.setattr(backends._JITTER, "uniform", lambda low, high: 1.0)
+    assert (
+        asyncio.run(
+            run_auditor(_FailsThenPasses(), _request(), SecurityOutput, quota_retries=1)
+        ).findings
+        == []
+    )
+    assert delays == [12.5]
+    assert (
+        backends.sanitized_diagnostic(AuditorError("429 secret-response-body"))
+        == "provider quota exhausted (HTTP 429)"
+    )
+
+
+@pytest.mark.parametrize("model", ["gemini-4-hydrogen", None])
+def test_accepts_the_reviewed_model_only(model: str | None) -> None:
+    from sfgf_gatekeeper.backends import validate_model
+
+    assert validate_model(model) == model
+
+
+def test_rejects_unreviewed_model() -> None:
+    from sfgf_gatekeeper.backends import validate_model
+
+    with pytest.raises(ValueError, match="gemini-4-hydrogen"):
+        validate_model("gemini-3.8-flash")

@@ -17,7 +17,7 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 | B3 PARTIAL/MISSING sin hallazgo | Genera hallazgo `CRITICAL` (`GK-TRACE-*`); propiedad PBT débil o faltante genera `HIGH` (`GK-PROP-*`) |
 | B4 `--mode spec-only` inexistente | Implementado (auditoría del spec antes del Gate 1) |
 | B5 `evaluated_commit: "HEAD"` | SHA real (`git rev-parse HEAD`) o `--commit` |
-| B6 Nadie registra intentos | `--update-meta` incrementa `attempts`, registra veredicto y commit, y pasa a `CLIENT_SHOWCASE` o `BLOCKED` |
+| B6 Nadie registra intentos | `--update-meta` incrementa `attempts` solo para `GATE_2_RESULT`; un incidente de infraestructura no altera la Feature |
 | B16 `reporte_qa.md` | El auditor funcional lo devuelve en el JSON (`qa_report_markdown`) y el orquestador escribe `qa-report.md` |
 | B20 Seguridad sin revisión de dependencias | Incluida en el prompt 03 |
 
@@ -40,7 +40,9 @@ uv run sfgf-gatekeeper run \
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
 
-Códigos de salida: `0` APPROVED · `1` REJECTED · `2` error de uso o configuración.
+Códigos de salida: `0` APPROVED · `1` REJECTED o incidente · `2` error de uso o configuración.
+
+**Incidentes de infraestructura.** Un auditor obligatorio que falla, devuelve JSON inválido o queda incompleto produce `classification: INFRASTRUCTURE_INCIDENT`, conserva la trazabilidad `MISSING` y no registra ni incrementa un intento de Gate 2, incluso con `--update-meta`. Solo `classification: GATE_2_RESULT` puede actualizar `feature-meta.yaml`. El reporte distingue ambas situaciones para que un 429/no-JSON no se atribuya a la Feature.
 
 **Falla cerrado.** Una falla del propio Gate (clean-room que no se arma, `feature-meta.yaml` ilegible
 o que no se puede actualizar, un chequeo que lanza, un auditor que revienta, un error interno) termina
@@ -89,7 +91,7 @@ Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `
 ## Pendiente de verificar con el SDK real (en ejecución, requiere clave)
 
 - Que `policy.allow(..., when=...)` y `policy.workspace_only(...)` se comporten como se espera con los nombres de herramientas actuales (`view_file`, `list_directory`, `find_file`, `search_directory`, `run_command`).
-- El parámetro `model` de `LocalAgentConfig` (solo se usa si se pasa `--model`).
+- El parámetro `model` de `LocalAgentConfig` para `gemini-4-hydrogen` (el único valor aceptado por `--model`).
 - Tiempos y costo por auditor en Features reales.
 
 ## Desarrollo
@@ -98,6 +100,10 @@ Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `
 uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest
 ```
+
+## Publicación 0.4.5
+
+La publicación requiere autorización separada: ejecutar la suite y revisión en CI, crear y publicar el tag `v0.4.5`, y actualizar la referencia de la dependencia del consumidor a `sfgf-gatekeeper==0.4.5`. La configuración del modelo también requiere autorización: definir el argumento CI `--model gemini-4-hydrogen` y un secreto/identidad de proveedor autorizado; no se versionan credenciales ni se ejecuta Gate 2 durante la publicación.
 
 ## Versiones
 

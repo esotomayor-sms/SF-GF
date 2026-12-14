@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import re
 import shlex
 from dataclasses import dataclass
@@ -38,6 +39,18 @@ _FENCED_JSON = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.S)
 
 class AuditorError(RuntimeError):
     """El auditor no pudo ejecutarse o no devolvió una salida válida."""
+
+
+ALLOWED_MODELS = frozenset({"gemini-4-hydrogen"})
+
+
+def validate_model(model: str | None) -> str | None:
+    """Only permit the reviewed provider model identifier; never pass arbitrary model names."""
+    if model is None:
+        return None
+    if model not in ALLOWED_MODELS:
+        raise ValueError("modelo no permitido; usar gemini-4-hydrogen")
+    return model
 
 
 @dataclass(frozen=True)
@@ -169,7 +182,7 @@ class AntigravityBackend:
     """Auditor real en Google Antigravity, de solo lectura y con shell restringido."""
 
     def __init__(self, model: str | None = None) -> None:
-        self._model = model
+        self._model = validate_model(model)
 
     async def run(self, request: AuditorRequest) -> str:
         try:
@@ -224,8 +237,27 @@ class AntigravityBackend:
 
 
 _TRANSITORIO = re.compile(r"\b(429|503)\b|RESOURCE_EXHAUSTED|UNAVAILABLE")
+_RETRY_SECONDS = re.compile(r"(?:retry (?:in|after)|retry_delay[^0-9]*)([0-9]+(?:\.[0-9]+)?)", re.I)
+_JITTER = random.SystemRandom()
 _ESPERA_INICIAL_S = 15.0
 _ESPERA_MAXIMA_S = 60.0
+
+
+def _retry_delay(exc: BaseException, fallback: float) -> float:
+    """Honor provider RetryInfo/retry-after values and add only positive jitter."""
+    found = _RETRY_SECONDS.search(str(exc))
+    requested = float(found.group(1)) if found else fallback
+    return min(requested * _JITTER.uniform(1.0, 1.2), _ESPERA_MAXIMA_S)
+
+
+def sanitized_diagnostic(exc: BaseException) -> str:
+    """Safe provider category for reports; response bodies can contain untrusted data."""
+    text = str(exc)
+    if "429" in text or "RESOURCE_EXHAUSTED" in text:
+        return "provider quota exhausted (HTTP 429)"
+    if "503" in text or "UNAVAILABLE" in text:
+        return "provider unavailable (HTTP 503)"
+    return f"{type(exc).__name__}: auditor execution failed"
 
 
 def es_error_transitorio(exc: BaseException) -> bool:
@@ -249,14 +281,15 @@ async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retr
         except AuditorError as exc:
             if intento == quota_retries or not es_error_transitorio(exc):
                 raise
+            demora = _retry_delay(exc, espera)
             log.warning(
                 "auditor %s: error transitorio, reintento %d/%d en %.0f s",
                 request.name,
                 intento + 1,
                 quota_retries,
-                espera,
+                demora,
             )
-            await _dormir(espera)
+            await _dormir(demora)
             espera = min(espera * 2, _ESPERA_MAXIMA_S)
     raise AssertionError("inalcanzable")  # pragma: no cover
 

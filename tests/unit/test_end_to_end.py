@@ -60,7 +60,7 @@ def test_approved_flow_writes_reports_and_updates_meta(workspace: Path) -> None:
     assert "# estado de prueba" in (spec / "feature-meta.yaml").read_text(encoding="utf-8")
 
 
-def test_missing_requirement_rejects_and_blocks_after_max_attempts(
+def test_incomplete_auditor_is_an_incident_and_does_not_consume_attempts(
     workspace: Path, tmp_path: Path
 ) -> None:
     fixtures = tmp_path / "auditors"
@@ -69,8 +69,11 @@ def test_missing_requirement_rejects_and_blocks_after_max_attempts(
     functional["requirements_traceability"] = functional["requirements_traceability"][:-1]
     (fixtures / "functional.json").write_text(json.dumps(functional), encoding="utf-8")
 
-    statuses = [asyncio.run(run_gate(_config(workspace, fixtures))).new_status for _ in range(3)]
-    assert statuses == ["INDEPENDENT_VALIDATION", "INDEPENDENT_VALIDATION", "BLOCKED"]
+    results = [asyncio.run(run_gate(_config(workspace, fixtures))) for _ in range(3)]
+    assert [result.new_status for result in results] == [None, None, None]
+    assert all(result.report["classification"] == "INFRASTRUCTURE_INCIDENT" for result in results)
+    gate = _meta(workspace)["lifecycle"]["gate_2_antigravity_validation"]  # type: ignore[index]
+    assert gate["attempts"] == 0
 
 
 def test_failed_preflight_does_not_call_auditors(workspace: Path, tmp_path: Path) -> None:

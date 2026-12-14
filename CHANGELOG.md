@@ -3,6 +3,14 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.5
+Cambia la clasificación del reporte a schema 1.3.
+- Un auditor obligatorio con error, salida no JSON/inválida o sin resultado se clasifica como `INFRASTRUCTURE_INCIDENT`. Conserva los ítems `MISSING` y no consume ni registra un intento de Gate 2.
+- El reporte incluye `classification`; `GATE_2_RESULT` es la única clasificación que puede actualizar `feature-meta.yaml`.
+- Los reintentos 429/503 respetan `RetryInfo`/`retry after`, agregan jitter positivo y guardan solo diagnóstico saneado, sin el cuerpo del proveedor.
+- Solo `gemini-4-hydrogen` es un valor aceptado por `--model`; el SDK queda fijado exactamente en `google-antigravity==0.1.24`.
+- Las referencias de pytest admiten métodos dentro de clases (`archivo.py::Clase::test_metodo`).
+
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
 - A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del
