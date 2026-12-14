@@ -384,3 +384,17 @@ def test_el_cleanroom_real_no_trae_git(workspace: Path, tmp_path: Path) -> None:
     (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     sala = build_cleanroom(workspace, workspace / SPEC, tmp_path / "sala")
     assert not (sala / ".git").exists()
+
+
+def test_rango_que_solo_sobrepasa_eof_se_normaliza(tmp_path: Path) -> None:
+    room = tmp_path / "room"
+    room.mkdir()
+    (room / "modulo.py").write_text("uno\ndos\n", encoding="utf-8")
+    assert check_implementation_ref(room, "modulo.py:2-3") is None
+
+
+def test_rango_que_empieza_despues_de_eof_se_rechaza(tmp_path: Path) -> None:
+    room = tmp_path / "room"
+    room.mkdir()
+    (room / "modulo.py").write_text("uno\ndos\n", encoding="utf-8")
+    assert "fuera de rango" in (check_implementation_ref(room, "modulo.py:3-4") or "")

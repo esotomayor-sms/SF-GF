@@ -17,6 +17,7 @@ from pathlib import Path
 DEFAULT_ALLOWLIST: tuple[str, ...] = (
     "src",
     "tests",
+    "scripts/sfgf",
     ".kiro/steering",
     "docs/api/openapi.yaml",
     "docs/adr",

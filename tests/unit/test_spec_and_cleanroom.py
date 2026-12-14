@@ -91,3 +91,11 @@ def test_cleanroom_ignora_readme_fuera_del_workspace(workspace: Path, tmp_path: 
     spec = workspace / ".kiro" / "specs" / "FEAT-001-demo"
     room = build_cleanroom(workspace, spec, tmp_path / "room")
     assert not any(p.name == "secreto.md" for p in room.rglob("*"))
+
+
+def test_cleanroom_incluye_scripts_sfgf_versionados(workspace: Path, tmp_path: Path) -> None:
+    scripts = workspace / "scripts/sfgf"
+    scripts.mkdir(parents=True)
+    (scripts / "herramienta.py").write_text("pass\n", encoding="utf-8")
+    room = build_cleanroom(workspace, workspace / ".kiro/specs/FEAT-001-demo", tmp_path / "room")
+    assert (room / "scripts/sfgf/herramienta.py").is_file()
