@@ -13,7 +13,7 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 | A3 Capacidades por defecto del SDK | Herramientas y políticas **explícitas**: solo lectura, shell con lista blanca, workspace limitado al clean-room |
 | A4 Juez y parte / contaminación de contexto | Corre en CI; los auditores reciben una copia por **lista blanca** (sin progreso, resúmenes ni revisiones del constructor) |
 | B1 Pre-flight incompleto, sin abortar | Ruff, formato, mypy, arquitectura, tests con cobertura, bandit, pip-audit; si falla, no se invoca a los auditores |
-| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.2 |
+| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.3 |
 | B3 PARTIAL/MISSING sin hallazgo | Genera hallazgo `CRITICAL` (`GK-TRACE-*`); propiedad PBT débil o faltante genera `HIGH` (`GK-PROP-*`) |
 | B4 `--mode spec-only` inexistente | Implementado (auditoría del spec antes del Gate 1) |
 | B5 `evaluated_commit: "HEAD"` | SHA real (`git rev-parse HEAD`) o `--commit` |
@@ -105,14 +105,16 @@ Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es l
 
 ## Incidentes de infraestructura y cuota
 
-Un reporte con `evaluation_classification: INFRASTRUCTURE_INCIDENT` no es una evaluación formal de
+Un reporte con `evaluation_classification: INFRASTRUCTURE_INCIDENT` (lo decide `evaluate`, igual que el
+veredicto, y el informe `.md` lo muestra) no es una evaluación formal de
 la Feature. Ocurre cuando falta un auditor obligatorio, éste no produce una salida válida o los
 informes funcional o de calidad omiten cláusulas o propiedades esperadas, incluso si por ese motivo
 quedan propiedades `MISSING`. El reporte conserva la evidencia y rechaza la corrida, pero
 `--update-meta` no llama al registrador del Gate 2 ni incrementa `attempts`.
 
 El backend respeta `RetryInfo.retryDelay` cuando el proveedor lo entrega, usándolo como espera
-mínima y agregando solo jitter acotado no negativo. Sin esa señal usa backoff exponencial acotado.
+mínima y agregando solo jitter acotado no negativo. Si pide esperar más de 120 s no se reintenta: el
+auditor falla y la corrida queda como incidente. Sin esa señal usa backoff exponencial acotado.
 El diagnóstico del reintento contiene solo el auditor, el tipo de espera y la duración, sin
 respuestas ni credenciales.
 

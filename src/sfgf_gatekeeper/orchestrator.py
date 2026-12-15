@@ -23,6 +23,7 @@ from .cleanroom import (
 from .meta import Identidad, MetaError, leer_identidad, update_feature_meta
 from .models import (
     Dimension,
+    EvaluationClassification,
     FunctionalOutput,
     Mode,
     QualityOutput,
@@ -399,7 +400,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
         and cfg.mode is Mode.FULL
         and meta_path.is_file()
         and identidad.legible
-        and report["evaluation_classification"] == "FORMAL_EVALUATION"
+        and report["evaluation_classification"] == EvaluationClassification.FORMAL_EVALUATION
     ):
         try:
             new_status = update_feature_meta(
@@ -423,7 +424,10 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
             )
             report = _reporte(cfg, inputs, identidad, commit, preflight, qa_markdown)
             new_status = None
-    elif cfg.update_meta and report["evaluation_classification"] == "INFRASTRUCTURE_INCIDENT":
+    elif (
+        cfg.update_meta
+        and report["evaluation_classification"] == EvaluationClassification.INFRASTRUCTURE_INCIDENT
+    ):
         log.warning("incidente de infraestructura: no se registra ni consume un intento Gate 2")
     return GateResult(
         report=report, exit_code=0 if report["verdict"] == "APPROVED" else 1, new_status=new_status

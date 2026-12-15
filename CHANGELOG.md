@@ -9,7 +9,12 @@ saber con qué reglas se emitió un veredicto.
   `INFRASTRUCTURE_INCIDENT`: conserva un reporte `REJECTED`, pero no registra ni consume intentos.
   No es una evaluación formal de la Feature.
 - Se reconocen referencias pytest a métodos de clase y se exige un terminal `test_*`.
-- Los reintentos usan `RetryInfo.retryDelay` con jitter acotado y un diagnóstico no sensible.
+- Los reintentos usan `RetryInfo.retryDelay` con jitter acotado y un diagnóstico no sensible. Si el
+  proveedor pide esperar más de 120 s no se reintenta: el auditor falla y la corrida queda como
+  incidente, en vez de esperar sin tope.
+- `evaluation_classification` es un enum (`EvaluationClassification`) que decide `evaluate`, junto con
+  el veredicto, en vez de cadenas sueltas en el reporte y el orquestador. El informe `.md` muestra la
+  clasificación y avisa cuando es un incidente.
 - El SDK queda fijado en `google-antigravity==0.1.24`. Se exponen límites por auditor de tokens de
   entrada y llamadas al modelo, además de IDs sintácticamente válidos `gemini-*`.
 

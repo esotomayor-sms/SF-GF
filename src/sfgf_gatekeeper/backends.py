@@ -260,6 +260,9 @@ _ESPERA_INICIAL_S = 15.0
 _ESPERA_MAXIMA_S = 60.0
 _RETRY_DELAY = re.compile(r"retryDelay[\"']?\s*[:=]\s*[\"']?(?P<seconds>\d+(?:\.\d+)?)s", re.I)
 _JITTER_MAXIMO_S = 1.0
+# Si el proveedor pide esperar más que esto, no se reintenta: esperar menos de lo pedido vuelve a
+# fallar y esperar más deja un runner de CI inmóvil. El auditor falla y la corrida es un incidente.
+_PISTA_MAXIMA_S = 120.0
 
 
 def retry_delay_seconds(exc: BaseException) -> float | None:
@@ -305,6 +308,15 @@ async def _ejecutar(backend: AuditorBackend, request: AuditorRequest, quota_retr
             return await backend.run(request)
         except AuditorError as exc:
             if intento == quota_retries or not es_error_transitorio(exc):
+                raise
+            pista = retry_delay_seconds(exc)
+            if pista is not None and pista > _PISTA_MAXIMA_S:
+                log.warning(
+                    "auditor %s: el proveedor pide esperar %.0f s (tope %.0f s): no se reintenta",
+                    request.name,
+                    pista,
+                    _PISTA_MAXIMA_S,
+                )
                 raise
             espera_real = _retry_wait(exc, espera)
             log.warning(

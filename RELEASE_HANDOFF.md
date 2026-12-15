@@ -6,9 +6,10 @@
 - Cambios de remediación locales: `bbc95f7` y `48523be`.
 - Versión propuesta: `0.4.5`.
 - Tag propuesto: `0.4.5`. No existe publicación local ni remota de este tag por esta remediación.
-- La corrección fue revisada en
-  `alta-personas/FEAT-000/.agents/tasks/gatekeeper-ci-infrastructure/remediation-review.json`
-  con `verdict: APPROVED` y sin findings.
+- La remediación original (`bbc95f7`, `48523be`) fue revisada con veredicto `APPROVED` y sin
+  findings. Los ajustes posteriores de esta rama (clasificación tipada en el veredicto y tope a la
+  espera que pide el proveedor) **no pasaron esa revisión**: se verificaron con la suite del
+  repositorio, no con una revisión independiente.
 
 La versión 0.4.5 clasifica una auditoría incompleta como
 `INFRASTRUCTURE_INCIDENT`. Conserva el reporte `REJECTED` y la evidencia `MISSING`, pero no

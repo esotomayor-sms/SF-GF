@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from .models import (
     Dimension,
+    EvaluationClassification,
     Finding,
     FunctionalOutput,
     Mode,
@@ -65,6 +66,7 @@ class GateInputs:
 @dataclass
 class GateOutcome:
     verdict: str
+    classification: EvaluationClassification
     traceability: list[TraceItem]
     properties: list[PropertyItem]
     findings: list[Finding]
@@ -306,4 +308,13 @@ def evaluate(inputs: GateInputs) -> GateOutcome:
         "low_count": counts[Severity.LOW],
         "auditor_errors": len(inputs.auditor_errors),
     }
-    return GateOutcome("APPROVED" if approved else "REJECTED", trace, props, findings, summary)
+    # La clasificación la decide esta función pura, igual que el veredicto: un auditor que falló o
+    # que omitió cobertura obligatoria hace de la corrida un incidente, no una evaluación formal.
+    classification = (
+        EvaluationClassification.INFRASTRUCTURE_INCIDENT
+        if inputs.auditor_errors
+        else EvaluationClassification.FORMAL_EVALUATION
+    )
+    return GateOutcome(
+        "APPROVED" if approved else "REJECTED", classification, trace, props, findings, summary
+    )
