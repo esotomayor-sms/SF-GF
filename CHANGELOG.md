@@ -3,6 +3,19 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.8 (sin publicar)
+
+- Comando `sfgf-gatekeeper check-cleanroom --workspace . --spec .kiro/specs/FEAT-XXX-<slug>`: arma el
+  clean-room igual que el Gate (con el mapa de impacto de `design.md` y las rutas de `--extra-allow`) y corre
+  ahí el comando de tests del perfil, **sin modelos ni credenciales**. Sale `0` si pasan, `1` si fallan y `2`
+  por error de uso. Cuando un test falla por un archivo o un módulo que existe en el proyecto pero no entra al
+  clean-room, la salida lo nombra y dice cómo incluirlo (tabla de impacto o `--extra-allow`).
+  - Motivo: el pre-flight del Gate corre sobre el repositorio completo y pasa, pero el auditor corre los tests
+    en la copia reducida; un archivo ausente solo se descubría en el Gate y gastaba un intento (pasó dos veces
+    en un mismo producto). Con este comando se detecta antes y gratis.
+  - No escribe nada en el proyecto ni en `feature-meta.yaml`, y no genera reportes. Sin cambios en el
+    esquema del reporte (sigue en 1.3).
+
 ## 0.4.7
 
 - El clean-room suma los archivos que lista el **mapa de impacto de `design.md`** (§2, columna «Ruta del

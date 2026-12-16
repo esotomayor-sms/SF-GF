@@ -70,6 +70,18 @@ que lee un documento operativo no falla en la copia: el diseño aprobado en el G
 - Si el diseño no tiene esa tabla, el clean-room queda como antes. En modo `spec-only` no se copia código.
 - El log del Gate registra qué archivos sumó el mapa de impacto.
 
+### Probar el clean-room antes del Gate
+
+```bash
+sfgf-gatekeeper check-cleanroom --workspace . --spec .kiro/specs/FEAT-XXX-<slug>
+```
+
+Arma el mismo clean-room que el Gate 2 y corre ahí los tests del perfil, sin modelos ni credenciales. El
+pre-flight del Gate corre sobre el repositorio completo, donde un archivo que un test lee siempre está; el
+auditor, en cambio, trabaja sobre la copia reducida. Si un test falla allí por un archivo o un módulo que existe
+en el proyecto, el comando lo nombra. Códigos de salida: `0` pasan · `1` fallan · `2` error de uso. No escribe
+nada en el proyecto. Admite `--extra-allow` igual que `run`.
+
 Códigos de salida: `0` APPROVED · `1` REJECTED · `2` error de uso o configuración.
 
 **Falla cerrado.** Una falla del propio Gate (clean-room que no se arma, `feature-meta.yaml` ilegible
