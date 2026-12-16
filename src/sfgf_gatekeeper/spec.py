@@ -41,3 +41,51 @@ def extract_requirement_ids(requirements_md: str) -> list[str]:
 def extract_property_ids(design_md: str) -> list[str]:
     """Devuelve las propiedades `PROP-XX` declaradas en tablas de `design.md`."""
     return _unique(_PROP_DEFINITION.findall(design_md))
+
+
+# --- Mapa de impacto del diseño (design.md §2) ---------------------------------------------------
+# El diseño aprobado en el Gate 1 lista los archivos de la Feature. El clean-room usa esa lista para
+# incluir lo que el contrato dice que existe (p. ej. un documento operativo que un test lee).
+_SECCION_MAPA = re.compile(r"^#{2,3}\s+.*(?:archivos\s+afectados|mapa\s+de\s+impacto)", re.I)
+_FIN_SECCION = re.compile(r"^#{1,2}\s")
+_ENCABEZADO_RUTA = re.compile(r"\b(?:ruta|path)\b", re.I)
+_CODIGO = re.compile(r"`([^`]+)`")
+_RUTA_VALIDA = re.compile(r"[\w@+.\-/]+")
+
+
+def extract_design_files(design_md: str) -> list[str]:
+    """Rutas de la columna «Ruta del Archivo» de la tabla de impacto, en orden y sin repetir.
+
+    Devuelve `[]` si el diseño no tiene esa sección o esa columna: en ese caso el clean-room queda
+    como antes. Solo se toman fragmentos entre acentos graves que parezcan una ruta de archivo.
+    """
+    lineas = design_md.splitlines()
+    inicio = next((i for i, linea in enumerate(lineas) if _SECCION_MAPA.match(linea)), None)
+    if inicio is None:
+        return []
+    columna: int | None = None
+    rutas: list[str] = []
+    for linea in lineas[inicio + 1 :]:
+        if _FIN_SECCION.match(linea):
+            break
+        if not linea.lstrip().startswith("|"):
+            continue
+        celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
+        encabezado = [
+            i for i, c in enumerate(celdas) if "`" not in c and _ENCABEZADO_RUTA.search(c)
+        ]
+        if encabezado:
+            columna = encabezado[0]
+            continue
+        if columna is None or columna >= len(celdas) or set(celdas[columna]) <= set(":- "):
+            continue
+        for token in _CODIGO.findall(celdas[columna]):
+            token = token.strip()
+            parece_ruta = (
+                _RUTA_VALIDA.fullmatch(token)
+                and not token.endswith("/")
+                and ("/" in token or "." in token)
+            )
+            if parece_ruta and token not in rutas:
+                rutas.append(token)
+    return rutas

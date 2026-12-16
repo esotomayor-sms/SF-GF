@@ -7,11 +7,16 @@ archivo nuevo del constructor (progreso, resúmenes, revisiones) queda afuera po
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+
+from .spec import extract_design_files
+
+log = logging.getLogger(__name__)
 
 # Rutas relativas a la raíz del producto que el auditor puede ver.
 DEFAULT_ALLOWLIST: tuple[str, ...] = (
@@ -52,6 +57,10 @@ _IGNORED_NAMES = {
 
 class CleanroomError(RuntimeError):
     pass
+
+
+class RutaExtraInexistente(CleanroomError):
+    """La ruta declarada no existe en el proyecto."""
 
 
 def _is_forbidden(rel: Path) -> bool:
@@ -155,7 +164,9 @@ def normalize_extra_allow(workspace: Path, entries: tuple[str, ...] | list[str])
                 f"Ruta extra no permitida (symlink o fuera del proyecto): {texto!r}"
             )
         if not origen.exists():
-            raise CleanroomError(f"Ruta extra declarada que no existe en el proyecto: {texto!r}")
+            raise RutaExtraInexistente(
+                f"Ruta extra declarada que no existe en el proyecto: {texto!r}"
+            )
         if norma not in resultado:
             resultado.append(norma)
     if len(resultado) > MAX_EXTRA_ALLOW:
@@ -163,6 +174,61 @@ def normalize_extra_allow(workspace: Path, entries: tuple[str, ...] | list[str])
             f"Demasiadas rutas extra ({len(resultado)}); el máximo es {MAX_EXTRA_ALLOW}"
         )
     return tuple(resultado)
+
+
+# Archivos del mapa de impacto del diseño que el clean-room suma por sí solo.
+MAX_DESIGN_FILES = 100
+MAX_DESIGN_FILE_BYTES = 256 * 1024
+
+
+def _cubierta_por_lista_blanca(rel: str, allowlist: tuple[str, ...]) -> bool:
+    return any(rel == base or rel.startswith(base + "/") for base in allowlist)
+
+
+def design_declared_files(
+    workspace: Path,
+    spec_dir: Path,
+    allowlist: tuple[str, ...] = DEFAULT_ALLOWLIST,
+) -> tuple[str, ...]:
+    """Archivos que el mapa de impacto de `design.md` (el contrato aprobado) agrega al clean-room.
+
+    Solo archivos regulares que existan y que la lista blanca no cubra ya. Lo que no pasa los
+    filtros de seguridad (`.git`, la carpeta de las Specs, progreso, entorno, symlinks, rutas
+    fuera del proyecto, archivos muy grandes) se omite con una advertencia: nunca abre el
+    clean-room ni rompe la corrida. Una ruta que no existe se omite sin ruido: el auditor la
+    verá ausente.
+    """
+    design = spec_dir / "design.md"
+    if not design.is_file():
+        return ()
+    workspace = workspace.resolve()
+    aceptadas: list[str] = []
+    for candidata in extract_design_files(design.read_text(encoding="utf-8")):
+        try:
+            (rel,) = normalize_extra_allow(workspace, (candidata,))
+        except RutaExtraInexistente:
+            continue
+        except CleanroomError as exc:
+            log.warning("ruta del mapa de impacto omitida: %s", exc)
+            continue
+        if _cubierta_por_lista_blanca(rel, allowlist) or rel in aceptadas:
+            continue
+        origen = workspace / rel
+        if not origen.is_file():
+            log.warning("ruta del mapa de impacto omitida (no es un archivo): %r", rel)
+            continue
+        if origen.stat().st_size > MAX_DESIGN_FILE_BYTES:
+            log.warning("ruta del mapa de impacto omitida (más de 256 KiB): %r", rel)
+            continue
+        aceptadas.append(rel)
+    if len(aceptadas) > MAX_DESIGN_FILES:
+        log.warning(
+            "el mapa de impacto lista %d archivos extra; se toman los primeros %d",
+            len(aceptadas),
+            MAX_DESIGN_FILES,
+        )
+        aceptadas = aceptadas[:MAX_DESIGN_FILES]
+    return tuple(aceptadas)
 
 
 def build_cleanroom(
@@ -175,7 +241,11 @@ def build_cleanroom(
 ) -> Path:
     workspace = workspace.resolve()
     spec_dir = spec_dir.resolve()
-    extras = normalize_extra_allow(workspace, extra_allow) if include_code else ()
+    extras: tuple[str, ...] = ()
+    if include_code:
+        declaradas = normalize_extra_allow(workspace, extra_allow)
+        del_diseno = design_declared_files(workspace, spec_dir, allowlist)
+        extras = (*declaradas, *(r for r in del_diseno if r not in declaradas))
     destination.mkdir(parents=True, exist_ok=True)
 
     for rel in allowlist:

@@ -17,6 +17,7 @@ from .cleanroom import (
     CleanroomError,
     build_cleanroom,
     compare_snapshots,
+    design_declared_files,
     digest,
     snapshot,
 )
@@ -304,11 +305,14 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                     room = build_cleanroom(
                         workspace, spec_dir, Path(tmp), extra_allow=cfg.extra_allow
                     )
-                    if cfg.extra_allow:
-                        log.info(
-                            "clean-room con archivos extra declarados: %s",
-                            ", ".join(cfg.extra_allow),
-                        )
+                    for origen, rutas in (
+                        ("declarados", cfg.extra_allow),
+                        ("del mapa de impacto", design_declared_files(workspace, spec_dir)),
+                    ):
+                        if rutas:
+                            log.info(
+                                "clean-room con archivos extra %s: %s", origen, ", ".join(rutas)
+                            )
                 except CleanroomError as exc:
                     inputs = GateInputs(
                         mode=cfg.mode,
