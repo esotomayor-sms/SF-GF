@@ -1,3 +1,3 @@
 """Gatekeeper clean-room del piloto SF-GF (Gate 2)."""
 
-__version__ = "0.4.0"
+__version__ = "0.4.6"

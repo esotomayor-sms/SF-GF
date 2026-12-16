@@ -12,11 +12,11 @@ from typing import Any
 import jsonschema
 
 from . import __version__
-from .models import Dimension, Finding, Mode, Severity
+from .models import Dimension, EvaluationClassification, Finding, Mode, Severity
 from .preflight import PreflightResult
 from .verdict import GateOutcome
 
-SCHEMA_VERSION = "1.2"  # 1.2: feature_id admite UNKNOWN (una falla sin Feature identificable)
+SCHEMA_VERSION = "1.3"  # 1.2: feature_id admite UNKNOWN (una falla sin Feature identificable)
 
 
 def load_schema() -> dict[str, Any]:
@@ -51,6 +51,7 @@ def build_report(
         "pre_flight_checks_passed": bool(preflight and preflight.passed),
         "pre_flight_results": [asdict(r) for r in preflight.results] if preflight else [],
         "verdict": outcome.verdict,
+        "evaluation_classification": outcome.classification.value,
         "summary": outcome.summary,
         "requirements_traceability": [t.model_dump(mode="json") for t in outcome.traceability],
         "pbt_properties": [p.model_dump(mode="json") for p in outcome.properties],
@@ -98,6 +99,7 @@ def build_failure_report(
         "pre_flight_checks_passed": False,
         "pre_flight_results": [],
         "verdict": "REJECTED",
+        "evaluation_classification": EvaluationClassification.INFRASTRUCTURE_INCIDENT.value,
         "summary": {
             "ears_requirements_total": 0,
             "ears_requirements_verified": 0,
@@ -131,6 +133,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"# Reporte del Gate 2 — `{report['feature_id']}`",
         "",
         f"- **Veredicto**: **{badge}**",
+        f"- **Clasificación**: `{report['evaluation_classification']}`",
         f"- **Modo**: `{report['mode']}` · **Versión de spec**: `{report['spec_version']}`",
         f"- **Commit evaluado**: `{report['evaluated_commit']}`",
         f"- **Gatekeeper**: `{report['gatekeeper_version']}` sobre `{report['validator_engine']}`",
@@ -140,6 +143,12 @@ def render_markdown(report: dict[str, Any]) -> str:
         "| Check | Estado | Exit | Duración (s) |",
         "| :--- | :---: | :---: | ---: |",
     ]
+    if report["evaluation_classification"] == EvaluationClassification.INFRASTRUCTURE_INCIDENT:
+        lines[2:2] = [
+            "> **Incidente de infraestructura**: no es una evaluación formal de la Feature y no "
+            "consume un intento de Gate 2.",
+            "",
+        ]
     for r in report["pre_flight_results"]:
         lines.append(
             f"| {r['label']} | `{r['status']}` | {r['exit_code']} | {r['duration_s']:.1f} |"

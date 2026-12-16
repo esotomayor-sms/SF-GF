@@ -23,6 +23,7 @@ from .cleanroom import (
 from .meta import Identidad, MetaError, leer_identidad, update_feature_meta
 from .models import (
     Dimension,
+    EvaluationClassification,
     FunctionalOutput,
     Mode,
     QualityOutput,
@@ -132,6 +133,26 @@ async def _limitado[T](sem: asyncio.Semaphore, coro: Awaitable[T]) -> T:
     """Acota cuántos auditores corren a la vez (límites de pedidos por minuto del proveedor)."""
     async with sem:
         return await coro
+
+
+def _registrar_cobertura_incompleta(
+    errors: dict[str, str],
+    functional: FunctionalOutput | None,
+    quality: QualityOutput | None,
+    requirements: list[str],
+    properties: list[str],
+) -> None:
+    """Marca como incidente la omisión de cobertura obligatoria de un auditor válido."""
+    if functional is not None:
+        informados = {item.req_id for item in functional.requirements_traceability}
+        faltantes = sorted(set(requirements) - informados)
+        if faltantes:
+            errors["functional"] = "No informó cláusulas obligatorias: " + ", ".join(faltantes)
+    if quality is not None:
+        informadas = {item.prop_id for item in quality.pbt_properties}
+        faltantes = sorted(set(properties) - informadas)
+        if faltantes:
+            errors["quality"] = "No informó propiedades obligatorias: " + ", ".join(faltantes)
 
 
 def _problemas_de_identidad(identidad: Identidad) -> list[ProcessFinding]:
@@ -349,6 +370,7 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                         ),
                     )
                     qa_markdown = functional.qa_report_markdown if functional else None
+                    _registrar_cobertura_incompleta(errors, functional, quality, reqs, props)
                     if integridad := _integridad(room, antes):
                         process.append(integridad)
                     if errores_refs := verify_refs(
@@ -373,7 +395,13 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
 
     new_status: str | None = None
     # `identidad.legible` es falso si el meta no se pudo leer: ya figura como hallazgo y no se toca.
-    if cfg.update_meta and cfg.mode is Mode.FULL and meta_path.is_file() and identidad.legible:
+    if (
+        cfg.update_meta
+        and cfg.mode is Mode.FULL
+        and meta_path.is_file()
+        and identidad.legible
+        and report["evaluation_classification"] == EvaluationClassification.FORMAL_EVALUATION
+    ):
         try:
             new_status = update_feature_meta(
                 meta_path,
@@ -396,6 +424,11 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
             )
             report = _reporte(cfg, inputs, identidad, commit, preflight, qa_markdown)
             new_status = None
+    elif (
+        cfg.update_meta
+        and report["evaluation_classification"] == EvaluationClassification.INFRASTRUCTURE_INCIDENT
+    ):
+        log.warning("incidente de infraestructura: no se registra ni consume un intento Gate 2")
     return GateResult(
         report=report, exit_code=0 if report["verdict"] == "APPROVED" else 1, new_status=new_status
     )

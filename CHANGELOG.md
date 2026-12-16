@@ -3,6 +3,40 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.6
+
+Esta versión se llamó 0.4.5 durante su desarrollo. El tag `v0.4.5` ya estaba publicado con otra
+implementación de la remediación (la rama `fix/gatekeeper-ci-hydrogen-recreated`), por eso esta
+línea sale como 0.4.6: así el campo `gatekeeper_version` de un reporte identifica sin ambigüedad
+con qué reglas se emitió.
+
+- Una corrida con un auditor obligatorio fallido o con salida inválida queda clasificada como
+  `INFRASTRUCTURE_INCIDENT`: conserva un reporte `REJECTED`, pero no registra ni consume intentos.
+  No es una evaluación formal de la Feature.
+- Se reconocen referencias pytest a métodos de clase y se exige un terminal `test_*`.
+- Los reintentos usan `RetryInfo.retryDelay` con jitter acotado y un diagnóstico no sensible. Si el
+  proveedor pide esperar más de 120 s no se reintenta: el auditor falla y la corrida queda como
+  incidente, en vez de esperar sin tope.
+- `evaluation_classification` es un enum (`EvaluationClassification`) que decide `evaluate`, junto con
+  el veredicto, en vez de cadenas sueltas en el reporte y el orquestador. El informe `.md` muestra la
+  clasificación y avisa cuando es un incidente.
+- El SDK queda fijado en `google-antigravity==0.1.24`. Se exponen límites por auditor de tokens de
+  entrada y llamadas al modelo, además de IDs sintácticamente válidos `gemini-*`.
+- Incorpora las correcciones de las ramas 0.4.1 a 0.4.4, que no estaban en esta línea (el resultado
+  neto, sin repetir su historia de ida y vuelta):
+  - Una referencia de implementación puede terminar exactamente en la línea posterior al EOF real
+    (los auditores cuentan sobre vistas con salto final). El inicio sigue teniendo que existir, y se
+    rechazan los rangos invertidos, las rutas ausentes y los finales posteriores a EOF + 1.
+  - El clean-room completo incluye `scripts/sfgf` versionado, para que las herramientas y los tests
+    que el auditor realmente recibe no se reporten como ausentes. `spec-only` sigue sin copiar código
+    ni scripts, y la denylist se aplica después de la copia.
+  - El README documenta `--model` y el modelo por defecto del SDK (`gemini-4-hydrogen` con
+    `google-antigravity` 0.1.24), verificado sin credenciales, y un test de contrato falla si el SDK
+    lo cambia.
+  - **No se incorpora** `docs/uvicorn-command.md` a la lista blanca: es un documento de un producto
+    concreto y el Gatekeeper no nombra productos. Un contrato que cite esa guía la verá ausente del
+    clean-room.
+
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.
 - A `pytest` (`uv run pytest ...` y `uv run python -m pytest ...`) los auditores solo pueden pasarle rutas relativas del

@@ -17,6 +17,9 @@ from pathlib import Path
 DEFAULT_ALLOWLIST: tuple[str, ...] = (
     "src",
     "tests",
+    # Herramientas versionadas del framework: el contrato y los tests las citan y el auditor tiene
+    # que poder abrirlas. Solo en el modo completo; `spec-only` no copia código ni scripts.
+    "scripts/sfgf",
     ".kiro/steering",
     "docs/api/openapi.yaml",
     "docs/adr",

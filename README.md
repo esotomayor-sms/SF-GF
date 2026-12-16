@@ -13,7 +13,7 @@ Vive en un **repositorio separado** del producto: el CI del producto lo instala 
 | A3 Capacidades por defecto del SDK | Herramientas y políticas **explícitas**: solo lectura, shell con lista blanca, workspace limitado al clean-room |
 | A4 Juez y parte / contaminación de contexto | Corre en CI; los auditores reciben una copia por **lista blanca** (sin progreso, resúmenes ni revisiones del constructor) |
 | B1 Pre-flight incompleto, sin abortar | Ruff, formato, mypy, arquitectura, tests con cobertura, bandit, pip-audit; si falla, no se invoca a los auditores |
-| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.2 |
+| B2 / B19 Sin validación de schema | Salidas de auditores validadas con Pydantic (reintento si son inválidas) y reporte validado contra JSON Schema 1.3 |
 | B3 PARTIAL/MISSING sin hallazgo | Genera hallazgo `CRITICAL` (`GK-TRACE-*`); propiedad PBT débil o faltante genera `HIGH` (`GK-PROP-*`) |
 | B4 `--mode spec-only` inexistente | Implementado (auditoría del spec antes del Gate 1) |
 | B5 `evaluated_commit: "HEAD"` | SHA real (`git rev-parse HEAD`) o `--commit` |
@@ -37,6 +37,7 @@ uv run sfgf-gatekeeper run \
 | `--mode full` / `spec-only` | Gate 2 completo o auditoría del spec (Gate 1) |
 | `--backend antigravity` / `fixtures` | Agentes reales o respuestas grabadas (`--fixtures-dir`), para ensayar sin credenciales |
 | `--profile python-uv` | Perfil de comandos del pre-flight (definido acá, no en el producto) |
+| `--model` / `GATEKEEPER_MODEL` | Modelo de los tres auditores (un ID `gemini-*`). Sin ninguno rige el modelo por defecto del SDK: `gemini-4-hydrogen` con `google-antigravity` 0.1.24 |
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
 
@@ -50,6 +51,11 @@ siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una 
 (`GK-INTERNAL`) no cuenta como intento del constructor. Un `feature-meta.yaml` sin `lifecycle` o sin el
 bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
 `feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
+
+**Contenido del clean-room.** En el modo completo, la lista blanca copia el contrato, `src/`, `tests/`,
+`scripts/sfgf` versionado, `.kiro/steering/` y la configuración de build y migraciones. No copia
+`docs/` (salvo la especificación OpenAPI y los ADR) ni prosa del constructor. En `spec-only` no copia
+código, tests ni scripts. La denylist se aplica después de la copia en ambos modos.
 
 **Referencias verificadas.** Después de los auditores, el Gatekeeper comprueba contra el clean-room cada
 `implementation_refs` (el archivo existe y el rango de líneas es válido) y cada `test_refs` (el test está
@@ -89,7 +95,7 @@ Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `
 ## Pendiente de verificar con el SDK real (en ejecución, requiere clave)
 
 - Que `policy.allow(..., when=...)` y `policy.workspace_only(...)` se comporten como se espera con los nombres de herramientas actuales (`view_file`, `list_directory`, `find_file`, `search_directory`, `run_command`).
-- El parámetro `model` de `LocalAgentConfig` (solo se usa si se pasa `--model`).
+- Que el proveedor facture el modelo pedido con `--model` (el pedido ya está verificado: ver «Modelo y presupuesto Antigravity»).
 - Tiempos y costo por auditor en Features reales.
 
 ## Desarrollo
@@ -102,3 +108,33 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 ## Versiones
 
 Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es la versión de este paquete; `0.1.0` corresponde a los reportes emitidos antes de la falla cerrada, la integridad del clean-room y la verificación de referencias.
+
+## Incidentes de infraestructura y cuota
+
+Un reporte con `evaluation_classification: INFRASTRUCTURE_INCIDENT` (lo decide `evaluate`, igual que el
+veredicto, y el informe `.md` lo muestra) no es una evaluación formal de
+la Feature. Ocurre cuando falta un auditor obligatorio, éste no produce una salida válida o los
+informes funcional o de calidad omiten cláusulas o propiedades esperadas, incluso si por ese motivo
+quedan propiedades `MISSING`. El reporte conserva la evidencia y rechaza la corrida, pero
+`--update-meta` no llama al registrador del Gate 2 ni incrementa `attempts`.
+
+El backend respeta `RetryInfo.retryDelay` cuando el proveedor lo entrega, usándolo como espera
+mínima y agregando solo jitter acotado no negativo. Si pide esperar más de 120 s no se reintenta: el
+auditor falla y la corrida queda como incidente. Sin esa señal usa backoff exponencial acotado.
+El diagnóstico del reintento contiene solo el auditor, el tipo de espera y la duración, sin
+respuestas ni credenciales.
+
+## Modelo y presupuesto Antigravity
+
+La dependencia está fijada exactamente en `google-antigravity==0.1.24`. Se puede seleccionar un ID
+sintácticamente válido con `--model` o la variable no secreta `GATEKEEPER_MODEL`; por ejemplo,
+`gemini-4-hydrogen`. El Gatekeeper no confirma que ese modelo esté disponible: la disponibilidad y
+la cuota dependen del proyecto del proveedor. No usa `effortLevel` de Kiro y no afirma que esa opción
+afecte CI. El SDK 0.1.24 no expone `thinking_level` en `LocalAgentConfig`, por lo que no se ofrece.
+
+**Modelo de los auditores** (verificado sin credenciales, 2026-12-10): el backend real, con el modelo como texto (el camino del CI), contra un servidor falso en `127.0.0.1` al que apunta `GOOGLE_GEMINI_BASE_URL`. Con `--model gemini-3.8-flash` el pedido fue `POST /v1beta/models/gemini-3.8-flash:streamGenerateContent`; sin `--model`, `POST /v1beta/models/gemini-4-hydrogen:streamGenerateContent` (`DEFAULT_MODEL` del SDK). `tests/unit/test_sdk_contract.py` fija esa cadena sin red y falla si el SDK cambia su modelo por defecto.
+
+`--max-input-tokens N` y `--max-model-calls N` se pasan al `BudgetConfig` del SDK para **cada
+auditor**. Son límites de la ejecución del agente, no una consulta ni una garantía del presupuesto
+de la cuenta. Ninguna prueba abre una sesión de agente, lee o imprime credenciales, ni realiza una
+llamada al proveedor.

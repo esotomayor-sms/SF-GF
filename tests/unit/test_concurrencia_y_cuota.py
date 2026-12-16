@@ -256,3 +256,62 @@ def test_la_cli_tiene_valores_por_defecto_razonables() -> None:
 def test_la_cli_rechaza_una_concurrencia_invalida(valor: str) -> None:
     with pytest.raises(SystemExit):
         cli._parser().parse_args(["run", "--spec", "x", "--concurrency", valor])
+
+
+def test_cli_valida_modelo_hydrogen_desde_la_opcion() -> None:
+    args = cli._parser().parse_args(["run", "--spec", "x", "--model", "gemini-4-hydrogen"])
+    assert args.model == "gemini-4-hydrogen"
+    with pytest.raises(SystemExit):
+        cli._parser().parse_args(["run", "--spec", "x", "--model", "Gemini-4-hydrogen"])
+
+
+def test_cli_valida_modelo_hydrogen_desde_el_entorno(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATEKEEPER_MODEL", "gemini-4-hydrogen")
+    assert cli._parser().parse_args(["run", "--spec", "x"]).model == "gemini-4-hydrogen"
+    monkeypatch.setenv("GATEKEEPER_MODEL", "Gemini-4-hydrogen")
+    with pytest.raises(SystemExit):
+        cli._parser().parse_args(["run", "--spec", "x"])
+
+
+class _PideEsperar:
+    """Backend que falla con 429 y un `RetryInfo.retryDelay` de `segundos`, `fallos` veces."""
+
+    def __init__(self, segundos: float, fallos: int, texto_ok: str = "") -> None:
+        self.segundos = segundos
+        self.fallos = fallos
+        self.texto_ok = texto_ok
+        self.llamadas = 0
+
+    async def run(self, request: AuditorRequest) -> str:
+        self.llamadas += 1
+        if self.llamadas <= self.fallos:
+            raise AuditorError(
+                f'auditor functional: Error 429 RetryInfo retryDelay: "{self.segundos}s"'
+            )
+        return self.texto_ok
+
+
+@pytest.mark.parametrize("pedido", [30.0, 120.0])
+def test_una_espera_pedida_hasta_el_tope_se_respeta_y_se_reintenta(
+    sin_esperas: list[float], pedido: float
+) -> None:
+    backend = _PideEsperar(pedido, fallos=2, texto_ok=_json_ok())
+    asyncio.run(run_auditor(backend, _pedido(), FunctionalOutput, quota_retries=3))
+    assert backend.llamadas == 3
+    assert len(sin_esperas) == 2
+    assert all(
+        espera >= pedido for espera in sin_esperas
+    )  # nunca menos de lo que pide el proveedor
+
+
+@pytest.mark.parametrize("pedido", [120.5, 3600.0])
+def test_una_espera_pedida_mayor_al_tope_no_se_espera_ni_se_reintenta(
+    sin_esperas: list[float], pedido: float
+) -> None:
+    backend = _PideEsperar(pedido, fallos=99)
+    with pytest.raises(AuditorError, match="retryDelay"):
+        asyncio.run(run_auditor(backend, _pedido(), FunctionalOutput, quota_retries=3))
+    assert (
+        backend.llamadas == 1
+    )  # falla enseguida: el auditor queda como error, y la corrida como incidente
+    assert sin_esperas == []

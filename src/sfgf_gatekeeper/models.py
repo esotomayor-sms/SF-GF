@@ -34,6 +34,17 @@ class Mode(StrEnum):
     SPEC_ONLY = "spec-only"
 
 
+class EvaluationClassification(StrEnum):
+    """Si el reporte es una evaluación formal de la Feature o un incidente de infraestructura.
+
+    Un incidente conserva el reporte `REJECTED` y su evidencia, pero no registra ni consume un
+    intento de Gate 2. Los valores no dependen del modo: valen también para `spec-only`.
+    """
+
+    FORMAL_EVALUATION = "FORMAL_EVALUATION"
+    INFRASTRUCTURE_INCIDENT = "INFRASTRUCTURE_INCIDENT"
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -285,6 +285,36 @@ def test_la_evidencia_de_las_referencias_se_acota(workspace: Path, tmp_path: Pat
 # --- los prompts no prometen controles que no existen -----------------------------------------
 
 
+def test_rango_que_solo_sobrepasa_eof_se_normaliza(tmp_path: Path) -> None:
+    room = tmp_path / "room"
+    room.mkdir()
+    (room / "modulo.py").write_text("uno\ndos\n", encoding="utf-8")
+    assert check_implementation_ref(room, "modulo.py:2-3") is None
+
+
+@pytest.mark.parametrize(
+    ("ref", "motivo"),
+    [
+        ("modulo.py:3-3", "fuera de rango"),  # el inicio no puede ser el EOF normalizado
+        ("modulo.py:2-4", "fuera de rango"),  # solo se permite terminar exactamente en EOF + 1
+        ("modulo.py:3-2", "rango invertido"),  # un rango invertido no se normaliza
+    ],
+)
+def test_normalizacion_eof_no_acepta_referencias_inventadas(
+    tmp_path: Path, ref: str, motivo: str
+) -> None:
+    room = tmp_path / "room"
+    room.mkdir()
+    (room / "modulo.py").write_text("uno\ndos\n", encoding="utf-8")
+    assert motivo in (check_implementation_ref(room, ref) or "")
+
+
+def test_el_contrato_declara_las_rutas_versionadas_del_clean_room_completo() -> None:
+    texto = _prompt("_contract.md")
+    assert "`scripts/sfgf`" in texto
+    assert "uvicorn-command" not in texto  # el Gatekeeper no nombra documentos de un producto
+
+
 def _prompt(nombre: str) -> str:
     return PROMPTS.joinpath(nombre).read_text(encoding="utf-8")
 
@@ -314,6 +344,7 @@ def test_la_regla_de_referencias_describe_lo_que_el_codigo_hace_de_verdad() -> N
     texto = " ".join(_prompt("_contract.md").split())
     assert "el proceso las verifica por script" not in texto
     assert "Gatekeeper verifica" in texto
+    assert "Clase::test_metodo" in texto
     assert "hallazgo `GK-REFS`" in texto
 
 
@@ -384,3 +415,8 @@ def test_el_cleanroom_real_no_trae_git(workspace: Path, tmp_path: Path) -> None:
     (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     sala = build_cleanroom(workspace, workspace / SPEC, tmp_path / "sala")
     assert not (sala / ".git").exists()
+
+
+def test_una_referencia_a_metodo_de_clase_pytest_se_resuelve(room: Path) -> None:
+    assert check_test_ref(room, "tests/test_mod.py::TestGrupo::test_en_clase") is None
+    assert check_test_ref(room, "tests/test_mod.py::TestGrupo::metodo") is not None

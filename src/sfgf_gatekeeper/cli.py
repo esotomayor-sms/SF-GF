@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -35,6 +37,17 @@ def _entero(minimo: int) -> Callable[[str], int]:
     return convertir
 
 
+_MODEL_ID = re.compile(r"^gemini-[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def _model_id(value: str) -> str:
+    if not _MODEL_ID.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "modelo inválido; se espera un ID gemini-... en minúsculas"
+        )
+    return value
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sfgf-gatekeeper", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
@@ -45,7 +58,18 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--mode", choices=[m.value for m in Mode], default=Mode.FULL.value)
     run.add_argument("--backend", choices=["antigravity", "fixtures"], default="antigravity")
     run.add_argument("--fixtures-dir", type=Path, help="Requerido con --backend fixtures")
-    run.add_argument("--model", help="Modelo para los auditores de Antigravity (opcional)")
+    run.add_argument(
+        "--model",
+        type=_model_id,
+        default=os.environ.get("GATEKEEPER_MODEL"),
+        help="Modelo Gemini; por defecto GATEKEEPER_MODEL si está definido",
+    )
+    run.add_argument(
+        "--max-input-tokens", type=_entero(1), help="Máximo de tokens de entrada por auditor (SDK)"
+    )
+    run.add_argument(
+        "--max-model-calls", type=_entero(1), help="Máximas llamadas al modelo por auditor (SDK)"
+    )
     run.add_argument("--profile", choices=sorted(PROFILES), default="python-uv")
     run.add_argument("--output-dir", type=Path, help="Por defecto, la carpeta de la Spec")
     run.add_argument(
@@ -95,7 +119,14 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         backend, engine = FixtureBackend(args.fixtures_dir.resolve()), "fixtures"
     else:
-        backend, engine = AntigravityBackend(model=args.model), "google-antigravity-sdk"
+        backend, engine = (
+            AntigravityBackend(
+                model=args.model,
+                max_input_tokens=args.max_input_tokens,
+                max_model_calls=args.max_model_calls,
+            ),
+            "google-antigravity-sdk",
+        )
 
     cfg = GateConfig(
         workspace=workspace,
