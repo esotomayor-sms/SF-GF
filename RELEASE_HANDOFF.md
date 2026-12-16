@@ -1,5 +1,9 @@
 # Handoff de release local — Gatekeeper 0.4.6
 
+> **Documento histórico.** Describe el estado previo a publicar la 0.4.6. Desde entonces los tags `0.4.6`,
+> `0.4.7` y `0.4.8` están publicados en `origin` y `master` está en 0.4.8; lo vigente está en `README.md`
+> (tabla de versiones) y `CHANGELOG.md`. Las líneas de abajo («no existe publicación…») ya no son ciertas.
+
 ## Estado local
 
 - Base remota: `origin/master` en `942e9626e23ccb00c520eb8582fe7f9ce39b89ea`.

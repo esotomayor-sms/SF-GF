@@ -10,12 +10,13 @@ El CI del producto clona este repositorio **fijando un tag, nunca una rama**: el
 
 | Tag | Esquema del reporte | Qué es |
 | :--- | :---: | :--- |
-| **`0.4.7`** | 1.3 | **Versión vigente.** El clean-room suma los archivos que lista el mapa de impacto de `design.md` (§2) y que la lista blanca no cubría (por ejemplo, un documento operativo que un test lee), sin configuración por proyecto. Mismo esquema y mismos requisitos que `0.4.6`. |
+| **`0.4.8`** | 1.3 | **Versión vigente.** Agrega el comando `check-cleanroom`, que arma el mismo clean-room que el Gate 2 y corre ahí los tests sin modelos ni credenciales (ver «Probar el clean-room antes del Gate»). Mismo esquema y mismo comportamiento del Gate que la `0.4.7`. |
+| `0.4.7` | 1.3 | El clean-room suma los archivos que lista el mapa de impacto de `design.md` (§2) y que la lista blanca no cubría (por ejemplo, un documento operativo que un test lee), sin configuración por proyecto. Mismo esquema y mismos requisitos que `0.4.6`. |
 | `0.4.6` | 1.3 | Clasifica cada corrida con `evaluation_classification` (`FORMAL_EVALUATION` o `INFRASTRUCTURE_INCIDENT`): un incidente de infraestructura no consume un intento del Gate 2. Requiere el tooling de SF-GF **0.8.2 o posterior**. |
 | `v0.4.5` | 1.3 (otro) | **No usar.** Es otra implementación de la misma remediación: su reporte lleva un campo `classification` en lugar de `evaluation_classification`, por lo que el tooling de SF-GF 0.8.2 no lo acepta. Se conserva publicado y no se mueve. |
 | `0.2.0` a `0.4.4` | 1.2 | Versiones anteriores a la clasificación de incidentes. Con ellas un auditor caído sí gasta un intento. El paquete del tag `0.4.4` declara internamente la versión `0.4.3`, así que sus reportes dicen `0.4.3`. |
 
-Un tooling de SF-GF anterior a 0.8.2 solo entiende el esquema 1.2: con un Gatekeeper `0.4.6` o `0.4.7` rechaza el reporte. Actualizá primero el tooling del producto y después la variable `GATEKEEPER_VERSION`.
+Un tooling de SF-GF anterior a 0.8.2 solo entiende el esquema 1.2: con un Gatekeeper `0.4.6`, `0.4.7` o `0.4.8` rechaza el reporte. Actualizá primero el tooling del producto y después la variable `GATEKEEPER_VERSION`.
 
 ## Qué corrige respecto de la plantilla original de SF-GF
 
