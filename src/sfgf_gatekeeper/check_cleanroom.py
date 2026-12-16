@@ -23,6 +23,8 @@ from .preflight import PROFILES, CommandCheck
 _COLA = 3000
 # `FileNotFoundError: [Errno 2] No such file or directory: '<ruta>'`
 _ARCHIVO_AUSENTE = re.compile(r"No such file or directory: '([^']+)'")
+# `ModuleNotFoundError: No module named 'scripts.showcase'`
+_MODULO_AUSENTE = re.compile(r"No module named '([\w.]+)'")
 
 
 @dataclass
@@ -45,24 +47,35 @@ def _comando_de_tests(profile: str) -> CommandCheck:
 
 
 def _pistas(salida: str, workspace: Path, room: Path) -> list[str]:
-    """Si un test falló por un archivo ausente que SÍ existe en el proyecto, dice cuál es."""
-    vistas: list[str] = []
+    """Si algo falló por un archivo o un módulo ausente que SÍ existe en el proyecto, dice cuál."""
+    ausentes: list[tuple[str, str]] = []  # (ruta relativa, descripción)
+
+    def agregar(rel: Path, descripcion: str) -> None:
+        texto = rel.as_posix()
+        if ".." in rel.parts or any(texto == ya for ya, _ in ausentes):
+            return
+        if (workspace / rel).exists() and not (room / rel).exists():
+            ausentes.append((texto, descripcion))
+
     for bruto in _ARCHIVO_AUSENTE.findall(salida):
         ruta = Path(bruto)
         try:
             rel = ruta.relative_to(room) if ruta.is_absolute() else ruta
         except ValueError:
             continue
-        texto = rel.as_posix()
-        if texto in vistas or ".." in rel.parts:
-            continue
-        if (workspace / rel).is_file() and not (room / rel).exists():
-            vistas.append(texto)
+        if (workspace / rel).is_file():
+            agregar(rel, f"`{rel.as_posix()}`")
+    for modulo in _MODULO_AUSENTE.findall(salida):
+        base = Path(*modulo.split("."))
+        for candidata in (base, base.with_suffix(".py")):
+            if (workspace / candidata).exists():
+                agregar(candidata, f"el módulo `{modulo}` (`{candidata.as_posix()}`)")
+                break
     return [
-        f"`{rel}` existe en el proyecto pero no entra al clean-room: listalo en la tabla de "
+        f"{descripcion} existe en el proyecto pero no entra al clean-room: listalo en la tabla de "
         "impacto de `design.md` §2 (columna «Ruta del Archivo») o, si el diseño ya está aprobado, "
-        "declaralo con --extra-allow"
-        for rel in vistas
+        f"declaralo con --extra-allow {rel}"
+        for rel, descripcion in ausentes
     ]
 
 

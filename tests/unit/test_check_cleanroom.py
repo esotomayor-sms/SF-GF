@@ -81,6 +81,25 @@ def test_no_da_pista_si_el_archivo_tampoco_existe_en_el_proyecto(producto: Path)
     assert resultado.hints == []
 
 
+def test_la_pista_tambien_cubre_un_modulo_que_no_entra_al_clean_room(producto: Path) -> None:
+    (producto / "utilidades").mkdir()
+    (producto / "utilidades" / "__init__.py").write_text("VALOR = 1\n", encoding="utf-8")
+    (producto / "tests" / "test_lee_documento.py").write_text(
+        "from utilidades import VALOR\n\n\ndef test_importa() -> None:\n    assert VALOR == 1\n",
+        encoding="utf-8",
+    )
+    resultado = check_cleanroom(producto, producto / SPEC, command=PYTEST)
+    assert not resultado.passed
+    assert any(
+        "módulo `utilidades`" in p and "--extra-allow utilidades" in p for p in resultado.hints
+    )
+    # Declarada la carpeta, el clean-room la trae y los tests pasan.
+    arreglado = check_cleanroom(
+        producto, producto / SPEC, extra_allow=("utilidades",), command=PYTEST
+    )
+    assert arreglado.passed
+
+
 def test_una_ruta_declarada_resuelve_el_fallo(producto: Path) -> None:
     resultado = check_cleanroom(
         producto, producto / SPEC, extra_allow=("docs/operacion.md",), command=PYTEST
