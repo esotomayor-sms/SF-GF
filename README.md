@@ -37,6 +37,7 @@ uv run sfgf-gatekeeper run \
 | `--mode full` / `spec-only` | Gate 2 completo o auditoría del spec (Gate 1) |
 | `--backend antigravity` / `fixtures` | Agentes reales o respuestas grabadas (`--fixtures-dir`), para ensayar sin credenciales |
 | `--profile python-uv` | Perfil de comandos del pre-flight (definido acá, no en el producto) |
+| `--model` / `GATEKEEPER_MODEL` | Modelo de los tres auditores (un ID `gemini-*`). Sin ninguno rige el modelo por defecto del SDK: `gemini-4-hydrogen` con `google-antigravity` 0.1.24 |
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
 
@@ -50,6 +51,11 @@ siquiera se puede escribir el reporte, sale con `1` y un mensaje en stderr. Una 
 (`GK-INTERNAL`) no cuenta como intento del constructor. Un `feature-meta.yaml` sin `lifecycle` o sin el
 bloque del Gate 2 se completa; si no se puede actualizar con seguridad, no se toca y el reporte lo dice.
 `feature_id` puede ser `UNKNOWN` cuando no hay forma de identificar la Feature.
+
+**Contenido del clean-room.** En el modo completo, la lista blanca copia el contrato, `src/`, `tests/`,
+`scripts/sfgf` versionado, `.kiro/steering/` y la configuración de build y migraciones. No copia
+`docs/` (salvo la especificación OpenAPI y los ADR) ni prosa del constructor. En `spec-only` no copia
+código, tests ni scripts. La denylist se aplica después de la copia en ambos modos.
 
 **Referencias verificadas.** Después de los auditores, el Gatekeeper comprueba contra el clean-room cada
 `implementation_refs` (el archivo existe y el rango de líneas es válido) y cada `test_refs` (el test está
@@ -89,7 +95,7 @@ Con `google-antigravity` **0.1.24** instalado desde PyPI (2026-11-27): existen `
 ## Pendiente de verificar con el SDK real (en ejecución, requiere clave)
 
 - Que `policy.allow(..., when=...)` y `policy.workspace_only(...)` se comporten como se espera con los nombres de herramientas actuales (`view_file`, `list_directory`, `find_file`, `search_directory`, `run_command`).
-- El parámetro `model` de `LocalAgentConfig` (solo se usa si se pasa `--model`).
+- Que el proveedor facture el modelo pedido con `--model` (el pedido ya está verificado: ver «Modelo y presupuesto Antigravity»).
 - Tiempos y costo por auditor en Features reales.
 
 ## Desarrollo
@@ -125,6 +131,8 @@ sintácticamente válido con `--model` o la variable no secreta `GATEKEEPER_MODE
 `gemini-4-hydrogen`. El Gatekeeper no confirma que ese modelo esté disponible: la disponibilidad y
 la cuota dependen del proyecto del proveedor. No usa `effortLevel` de Kiro y no afirma que esa opción
 afecte CI. El SDK 0.1.24 no expone `thinking_level` en `LocalAgentConfig`, por lo que no se ofrece.
+
+**Modelo de los auditores** (verificado sin credenciales, 2026-12-10): el backend real, con el modelo como texto (el camino del CI), contra un servidor falso en `127.0.0.1` al que apunta `GOOGLE_GEMINI_BASE_URL`. Con `--model gemini-3.8-flash` el pedido fue `POST /v1beta/models/gemini-3.8-flash:streamGenerateContent`; sin `--model`, `POST /v1beta/models/gemini-4-hydrogen:streamGenerateContent` (`DEFAULT_MODEL` del SDK). `tests/unit/test_sdk_contract.py` fija esa cadena sin red y falla si el SDK cambia su modelo por defecto.
 
 `--max-input-tokens N` y `--max-model-calls N` se pasan al `BudgetConfig` del SDK para **cada
 auditor**. Son límites de la ejecución del agente, no una consulta ni una garantía del presupuesto

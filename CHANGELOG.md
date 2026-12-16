@@ -17,6 +17,20 @@ saber con qué reglas se emitió un veredicto.
   clasificación y avisa cuando es un incidente.
 - El SDK queda fijado en `google-antigravity==0.1.24`. Se exponen límites por auditor de tokens de
   entrada y llamadas al modelo, además de IDs sintácticamente válidos `gemini-*`.
+- Incorpora las correcciones de las ramas 0.4.1 a 0.4.4, que no estaban en esta línea (el resultado
+  neto, sin repetir su historia de ida y vuelta):
+  - Una referencia de implementación puede terminar exactamente en la línea posterior al EOF real
+    (los auditores cuentan sobre vistas con salto final). El inicio sigue teniendo que existir, y se
+    rechazan los rangos invertidos, las rutas ausentes y los finales posteriores a EOF + 1.
+  - El clean-room completo incluye `scripts/sfgf` versionado, para que las herramientas y los tests
+    que el auditor realmente recibe no se reporten como ausentes. `spec-only` sigue sin copiar código
+    ni scripts, y la denylist se aplica después de la copia.
+  - El README documenta `--model` y el modelo por defecto del SDK (`gemini-4-hydrogen` con
+    `google-antigravity` 0.1.24), verificado sin credenciales, y un test de contrato falla si el SDK
+    lo cambia.
+  - **No se incorpora** `docs/uvicorn-command.md` a la lista blanca: es un documento de un producto
+    concreto y el Gatekeeper no nombra productos. Un contrato que cite esa guía la verá ausente del
+    clean-room.
 
 ## 0.4.0
 No cambia el criterio del veredicto ni el schema del reporte (1.2). Acota lo que pueden ejecutar los auditores.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from sfgf_gatekeeper.cleanroom import CleanroomError, build_cleanroom
+from sfgf_gatekeeper.cleanroom import DEFAULT_ALLOWLIST, CleanroomError, build_cleanroom
 from sfgf_gatekeeper.spec import extract_property_ids, extract_requirement_ids
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "spec"
@@ -91,3 +91,29 @@ def test_cleanroom_ignora_readme_fuera_del_workspace(workspace: Path, tmp_path: 
     spec = workspace / ".kiro" / "specs" / "FEAT-001-demo"
     room = build_cleanroom(workspace, spec, tmp_path / "room")
     assert not any(p.name == "secreto.md" for p in room.rglob("*"))
+
+
+def test_cleanroom_incluye_scripts_versionados_solo_en_modo_completo(
+    workspace: Path, tmp_path: Path
+) -> None:
+    assert "scripts/sfgf" in DEFAULT_ALLOWLIST
+    scripts = workspace / "scripts/sfgf"
+    scripts.mkdir(parents=True)
+    (scripts / "herramienta.py").write_text("pass\n", encoding="utf-8")
+    docs = workspace / "docs"
+    docs.mkdir()
+    (docs / "notas-constructor.md").write_text("no copiar\n", encoding="utf-8")
+    spec = workspace / ".kiro/specs/FEAT-001-demo"
+
+    room = build_cleanroom(workspace, spec, tmp_path / "room")
+    assert (room / "scripts/sfgf/herramienta.py").is_file()
+    assert not (room / "docs/notas-constructor.md").exists()
+
+    spec_only = build_cleanroom(workspace, spec, tmp_path / "spec-only", include_code=False)
+    assert not (spec_only / "scripts").exists()
+
+
+def test_el_readme_declara_el_contenido_del_clean_room() -> None:
+    readme = (Path(__file__).parents[2] / "README.md").read_text(encoding="utf-8")
+    assert "**Contenido del clean-room.**" in readme
+    assert "`scripts/sfgf`" in readme

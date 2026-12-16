@@ -65,7 +65,10 @@ def check_implementation_ref(room: Path, ref: str) -> str | None:
         total = len(destino.read_text(encoding="utf-8").splitlines())
     except (OSError, UnicodeDecodeError) as exc:
         return f"{ref!r}: no se pudo leer {ruta} ({type(exc).__name__})"
-    if inicio < 1 or fin > total:
+    # Los auditores cuentan líneas sobre vistas que a veces incluyen un salto final: un rango puede
+    # terminar justo después del EOF real. Solo ese EOF inmediato se normaliza; el inicio sigue
+    # teniendo que existir y los rangos inventados se rechazan.
+    if inicio < 1 or inicio > total or fin > total + 1:
         return f"{ref!r}: fuera de rango ({ruta} tiene {total} líneas)"
     return None
 

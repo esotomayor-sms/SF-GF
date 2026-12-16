@@ -6,6 +6,13 @@
 - Cambios de remediación locales: `bbc95f7` y `48523be`.
 - Versión propuesta: `0.4.5`.
 - Tag propuesto: `0.4.5`. No existe publicación local ni remota de este tag por esta remediación.
+- **Colisión de versión:** ya existe un tag `v0.4.5` publicado en el remoto, que apunta a otra
+  implementación de la misma remediación (`446cc59`, con una clasificación de incidentes de diseño
+  distinto). Esta línea también se llama 0.4.5: antes de publicar hay que decidir si cambia de
+  versión, para que el campo `gatekeeper_version` de un reporte no sea ambiguo.
+- Los tags `0.4.1` a `0.4.4` también existen en el remoto y no se mueven. El resultado neto de esas
+  ramas (clean-room con `scripts/sfgf`, tolerancia al salto de línea final en las referencias y
+  documentación del modelo por defecto) está incorporado en esta línea; ver `CHANGELOG.md`.
 - La remediación original (`bbc95f7`, `48523be`) fue revisada con veredicto `APPROVED` y sin
   findings. Los ajustes posteriores de esta rama (clasificación tipada en el veredicto y tope a la
   espera que pide el proveedor) **no pasaron esa revisión**: se verificaron con la suite del

@@ -16,7 +16,7 @@ import inspect
 import re
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -138,3 +138,79 @@ def test_budget_config_expone_los_limites_que_pasa_el_backend() -> None:
 
 def test_local_agent_config_no_expone_thinking_level() -> None:
     assert "thinking_level" not in _campos(LocalAgentConfig)
+
+
+# --- Modelo de los auditores ------------------------------------------------------------------
+# Verificado sin credenciales: con un servidor falso apuntado por `GOOGLE_GEMINI_BASE_URL`,
+# `--model gemini-3.8-flash` pidió `POST /v1beta/models/gemini-3.8-flash:streamGenerateContent` y
+# sin `--model` pidió `gemini-4-hydrogen`. Estos tests fijan esa cadena sin red: el nombre que
+# recibe el backend llega al modelo de texto del SDK, y sin él rige el valor por defecto del SDK.
+MODELO_POR_DEFECTO_DEL_SDK = "gemini-4-hydrogen"
+
+
+def _modelo_de_texto(config: Any) -> str:
+    from google.antigravity.types import ModelType
+
+    nombres = [m.name for m in config.models if ModelType.TEXT in m.types]
+    assert len(nombres) == 1, nombres
+    return str(nombres[0])
+
+
+def test_el_modelo_por_defecto_del_sdk_es_el_que_documenta_el_readme() -> None:
+    # Si una actualización del SDK cambia el valor por defecto, cambia el modelo del Gate 2
+    # para quien no fija `--model`: este test obliga a revisarlo y a actualizar el README.
+    from google.antigravity.models import DEFAULT_MODEL
+
+    assert DEFAULT_MODEL == MODELO_POR_DEFECTO_DEL_SDK
+    assert _modelo_de_texto(LocalAgentConfig()) == MODELO_POR_DEFECTO_DEL_SDK
+    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    assert f"`{MODELO_POR_DEFECTO_DEL_SDK}`" in readme
+
+
+class _AgenteQueCaptura:
+    """Reemplaza a `Agent`: guarda la configuración y responde sin llamar a ningún modelo."""
+
+    configs: ClassVar[list[Any]] = []
+
+    def __init__(self, config: Any) -> None:
+        type(self).configs.append(config)
+
+    async def __aenter__(self) -> _AgenteQueCaptura:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+    async def chat(self, task: str) -> _AgenteQueCaptura:
+        return self
+
+    async def text(self) -> str:
+        return "{}"
+
+
+@pytest.mark.parametrize(
+    ("modelo", "esperado"),
+    [("gemini-3.8-flash", "gemini-3.8-flash"), (None, MODELO_POR_DEFECTO_DEL_SDK)],
+)
+def test_el_backend_pasa_el_modelo_al_sdk(
+    modelo: str | None, esperado: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    import google.antigravity
+
+    from sfgf_gatekeeper.backends import AntigravityBackend, AuditorRequest
+    from sfgf_gatekeeper.models import Dimension
+
+    _AgenteQueCaptura.configs = []
+    monkeypatch.setattr(google.antigravity, "Agent", _AgenteQueCaptura)
+    pedido = AuditorRequest(
+        dimension=Dimension.SECURITY,
+        name="contrato",
+        system_prompt="-",
+        task="-",
+        cleanroom=tmp_path,
+    )
+    asyncio.run(AntigravityBackend(model=modelo).run(pedido))
+    (config,) = _AgenteQueCaptura.configs
+    assert _modelo_de_texto(config) == esperado
