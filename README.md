@@ -4,9 +4,21 @@ Validador independiente que audita una Feature construida por Kiro contra su con
 
 Vive en un **repositorio separado** del producto: el CI del producto lo instala fijando una versión, y el agente constructor no puede modificarlo.
 
+## Instalación en el CI y versiones publicadas
+
+El CI del producto clona este repositorio **fijando un tag, nunca una rama**: el secreto `GATEKEEPER_REPO` vale `esotomayor-sms/SF-GF-Gatekeeper` y la variable `GATEKEEPER_VERSION` vale el tag. El repositorio se llamaba antes `SF-GF`; GitHub redirige el nombre viejo, pero conviene usar el actual.
+
+| Tag | Esquema del reporte | Qué es |
+| :--- | :---: | :--- |
+| **`0.4.6`** | 1.3 | **Versión vigente.** Clasifica cada corrida con `evaluation_classification` (`FORMAL_EVALUATION` o `INFRASTRUCTURE_INCIDENT`): un incidente de infraestructura no consume un intento del Gate 2. Requiere el tooling de SF-GF **0.8.2 o posterior**. |
+| `v0.4.5` | 1.3 (otro) | **No usar.** Es otra implementación de la misma remediación: su reporte lleva un campo `classification` en lugar de `evaluation_classification`, por lo que el tooling de SF-GF 0.8.2 no lo acepta. Se conserva publicado y no se mueve. |
+| `0.2.0` a `0.4.4` | 1.2 | Versiones anteriores a la clasificación de incidentes. Con ellas un auditor caído sí gasta un intento. El paquete del tag `0.4.4` declara internamente la versión `0.4.3`, así que sus reportes dicen `0.4.3`. |
+
+Un tooling de SF-GF anterior a 0.8.2 solo entiende el esquema 1.2: con un Gatekeeper `0.4.6` rechaza el reporte. Actualizá primero el tooling del producto y después la variable `GATEKEEPER_VERSION`.
+
 ## Qué corrige respecto de la plantilla original de SF-GF
 
-| Discrepancia (ver `Analyze/03-discrepancias.md`) | Corrección |
+| Discrepancia detectada en el análisis del framework SF-GF | Corrección |
 | :--- | :--- |
 | A1 `--hypothesis-max-examples` no existe | El pre-flight usa `--hypothesis-profile=gate` |
 | A2 Fail-open (herramienta ausente, timeout, trazabilidad vacía) | Todo error de ejecución es `CRITICAL`; los requisitos esperados salen de `requirements.md` |
@@ -107,7 +119,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 
 ## Versiones
 
-Ver [`CHANGELOG.md`](CHANGELOG.md). El `gatekeeper_version` de cada reporte es la versión de este paquete; `0.1.0` corresponde a los reportes emitidos antes de la falla cerrada, la integridad del clean-room y la verificación de referencias.
+Ver [`CHANGELOG.md`](CHANGELOG.md) y, arriba, la tabla de tags publicados. El `gatekeeper_version` de cada reporte es la versión de este paquete; `0.1.0` corresponde a los reportes emitidos antes de la falla cerrada, la integridad del clean-room y la verificación de referencias.
 
 ## Incidentes de infraestructura y cuota
 
