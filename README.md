@@ -50,6 +50,7 @@ uv run sfgf-gatekeeper run \
 | `--backend antigravity` / `fixtures` | Agentes reales o respuestas grabadas (`--fixtures-dir`), para ensayar sin credenciales |
 | `--profile python-uv` | Perfil de comandos del pre-flight (definido acá, no en el producto) |
 | `--model` / `GATEKEEPER_MODEL` | Modelo de los tres auditores (un ID `gemini-*`). Sin ninguno rige el modelo por defecto del SDK: `gemini-4-hydrogen` con `google-antigravity` 0.1.24 |
+| `--extra-allow RUTA[,RUTA…]` / `GATEKEEPER_EXTRA_ALLOW` | Archivos o carpetas del proyecto que se suman al clean-room (solo en modo `full`), para un documento operativo que un test lee y que la lista blanca no incluye. Se declara en el CI con una variable del repositorio, que el agente constructor no puede modificar; no admite rutas absolutas, `..`, symlinks, `.git` ni las carpetas del constructor (`.kiro/specs`, `progress`, `workflow-runs`), y una ruta que no existe es un error de uso (`2`) |
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
 

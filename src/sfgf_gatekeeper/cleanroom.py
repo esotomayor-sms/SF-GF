@@ -11,7 +11,7 @@ import os
 import shutil
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # Rutas relativas a la raíz del producto que el auditor puede ver.
 DEFAULT_ALLOWLIST: tuple[str, ...] = (
@@ -103,20 +103,87 @@ def _declared_readme(workspace: Path) -> Path | None:
     return candidate.relative_to(workspace)
 
 
+# Archivos extra que un producto declara para el clean-room (p. ej. un documento operativo que
+# un test lee). La declaración no puede abrir lo que el constructor escribe ni el historial.
+MAX_EXTRA_ALLOW = 50
+_EXTRA_RESERVADAS: tuple[str, ...] = (
+    ".git",
+    ".kiro/specs",
+    ".kiro/progress",
+    ".kiro/workflow-runs",
+)
+
+
+def normalize_extra_allow(workspace: Path, entries: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    """Valida las rutas extra y las devuelve normalizadas (relativas, con `/`, sin repetir).
+
+    Falla cerrado: una ruta absoluta, con `..`, fuera del workspace, que pase por un symlink, que
+    toque la carpeta de las Specs, el progreso, las ejecuciones del workflow o `.git`, o que no
+    exista, es un error de configuración y no se ignora en silencio.
+    """
+    workspace = workspace.resolve()
+    resultado: list[str] = []
+    for bruto in entries:
+        texto = bruto.strip()
+        if not texto:
+            continue
+        rel = PurePosixPath(texto.replace("\\", "/"))
+        if rel.is_absolute() or ".." in rel.parts:
+            raise CleanroomError(f"Ruta extra inválida (debe ser relativa al proyecto): {texto!r}")
+        norma = rel.as_posix().removeprefix("./").rstrip("/")
+        if not norma or norma == ".":
+            raise CleanroomError(
+                f"Ruta extra inválida (no puede ser la raíz del proyecto): {texto!r}"
+            )
+        for reservada in _EXTRA_RESERVADAS:
+            if (
+                norma == reservada
+                or norma.startswith(reservada + "/")
+                or reservada.startswith(norma + "/")
+            ):
+                raise CleanroomError(
+                    f"Ruta extra no permitida {texto!r}: abre {reservada}, "
+                    "que el clean-room nunca incluye"
+                )
+        if _is_forbidden(Path(norma)):
+            raise CleanroomError(
+                f"Ruta extra no permitida (contenido del constructor o secretos): {texto!r}"
+            )
+        origen = workspace / norma
+        if origen.is_symlink() or not origen.resolve().is_relative_to(workspace):
+            raise CleanroomError(
+                f"Ruta extra no permitida (symlink o fuera del proyecto): {texto!r}"
+            )
+        if not origen.exists():
+            raise CleanroomError(f"Ruta extra declarada que no existe en el proyecto: {texto!r}")
+        if norma not in resultado:
+            resultado.append(norma)
+    if len(resultado) > MAX_EXTRA_ALLOW:
+        raise CleanroomError(
+            f"Demasiadas rutas extra ({len(resultado)}); el máximo es {MAX_EXTRA_ALLOW}"
+        )
+    return tuple(resultado)
+
+
 def build_cleanroom(
     workspace: Path,
     spec_dir: Path,
     destination: Path,
     allowlist: tuple[str, ...] = DEFAULT_ALLOWLIST,
     include_code: bool = True,
+    extra_allow: tuple[str, ...] = (),
 ) -> Path:
     workspace = workspace.resolve()
     spec_dir = spec_dir.resolve()
+    extras = normalize_extra_allow(workspace, extra_allow) if include_code else ()
     destination.mkdir(parents=True, exist_ok=True)
 
     for rel in allowlist:
         if not include_code and rel not in (".kiro/steering",):
             continue
+        _copy(workspace / rel, destination / rel)
+
+    for rel in extras:
         _copy(workspace / rel, destination / rel)
 
     if include_code:

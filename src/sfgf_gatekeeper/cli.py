@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import __version__
 from .backends import AntigravityBackend, AuditorBackend, FixtureBackend
+from .cleanroom import CleanroomError, normalize_extra_allow
 from .models import Mode
 from .orchestrator import GateConfig, run_gate
 from .preflight import PROFILES
@@ -88,6 +89,15 @@ def _parser() -> argparse.ArgumentParser:
         default=3,
         help="Reintentos con espera creciente ante cuota agotada (429) o alta demanda (503)",
     )
+    run.add_argument(
+        "--extra-allow",
+        action="append",
+        default=[],
+        metavar="RUTA[,RUTA...]",
+        help="Archivo o carpeta del proyecto que se suma al clean-room (repetible; también "
+        "GATEKEEPER_EXTRA_ALLOW). Para un documento operativo que un test lee. No admite rutas "
+        "absolutas, '..', symlinks ni las carpetas del constructor",
+    )
     run.add_argument("--preview-url")
     run.add_argument("--commit", help="SHA evaluado (por defecto, git rev-parse HEAD)")
     run.add_argument(
@@ -96,6 +106,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Solo para ensayos: registra un hallazgo CRITICAL y el veredicto nunca es APPROVED",
     )
     return parser
+
+
+def _extra_allow(args: argparse.Namespace) -> list[str]:
+    """Rutas extra del clean-room: la opción y la variable de entorno se suman."""
+    valores = [*args.extra_allow, os.environ.get("GATEKEEPER_EXTRA_ALLOW", "")]
+    return [r.strip() for v in valores for r in re.split(r"[,\n]", v) if r.strip()]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -110,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if not (spec_dir / "requirements.md").is_file():
         print(f"error: no existe {spec_dir / 'requirements.md'}", file=sys.stderr)
+        return 2
+    try:
+        extra_allow = normalize_extra_allow(workspace, _extra_allow(args))
+    except CleanroomError as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
 
     backend: AuditorBackend
@@ -143,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         quota_retries=args.quota_retries,
         preview_url=args.preview_url,
         commit=args.commit,
+        extra_allow=extra_allow,
     )
     try:
         result = asyncio.run(run_gate(cfg))

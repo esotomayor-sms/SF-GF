@@ -57,6 +57,8 @@ class GateConfig:
     quota_retries: int = 3
     preview_url: str | None = None
     commit: str | None = None
+    # Archivos extra que el producto declara para el clean-room (solo en modo completo).
+    extra_allow: tuple[str, ...] = ()
 
 
 @dataclass
@@ -299,7 +301,14 @@ async def _ejecutar(cfg: GateConfig, identidad: Identidad) -> GateResult:
                 )
             else:
                 try:
-                    room = build_cleanroom(workspace, spec_dir, Path(tmp))
+                    room = build_cleanroom(
+                        workspace, spec_dir, Path(tmp), extra_allow=cfg.extra_allow
+                    )
+                    if cfg.extra_allow:
+                        log.info(
+                            "clean-room con archivos extra declarados: %s",
+                            ", ".join(cfg.extra_allow),
+                        )
                 except CleanroomError as exc:
                     inputs = GateInputs(
                         mode=cfg.mode,

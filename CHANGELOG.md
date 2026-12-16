@@ -3,6 +3,21 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
+## 0.4.7 (sin publicar)
+
+- Archivos extra en el clean-room: `--extra-allow RUTA[,RUTA…]` (repetible) o la variable
+  `GATEKEEPER_EXTRA_ALLOW`. Resuelve el caso de un test del producto que lee un documento operativo
+  que la lista blanca no incluye, sin escribir nombres de documentos de un producto en el Gatekeeper
+  (la versión 0.4.1 lo hacía y se había dejado afuera al portar a 0.4.6).
+  - La declaración vive en el CI (variable del repositorio), no en un archivo del proyecto: el agente
+    constructor no puede ampliar lo que ve el auditor.
+  - Falla cerrado: se rechazan (error de uso, exit `2`) las rutas absolutas, con `..`, que pasan por un
+    symlink o salen del proyecto, las que abren `.git`, `.kiro/specs`, `.kiro/progress` o
+    `.kiro/workflow-runs`, los archivos de entorno y las que no existen; máximo 50 rutas. Una carpeta
+    declarada que contenga archivos del constructor hace fallar el armado del clean-room.
+  - Solo rige en modo `full`; `spec-only` no copia código. El prompt del auditor lo menciona de forma
+    genérica y el log registra las rutas declaradas. No cambia el esquema del reporte (sigue en 1.3).
+
 ## 0.4.6
 
 Esta versión se llamó 0.4.5 durante su desarrollo. El tag `v0.4.5` ya estaba publicado con otra
