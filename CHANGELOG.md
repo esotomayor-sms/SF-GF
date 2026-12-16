@@ -3,7 +3,7 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
-## 0.4.8 (sin publicar)
+## 0.4.8
 
 - Comando `sfgf-gatekeeper check-cleanroom --workspace . --spec .kiro/specs/FEAT-XXX-<slug>`: arma el
   clean-room igual que el Gate (con el mapa de impacto de `design.md` y las rutas de `--extra-allow`) y corre
