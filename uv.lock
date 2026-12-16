@@ -1357,7 +1357,7 @@ wheels = [
 
 [[package]]
 name = "sfgf-gatekeeper"
-version = "0.4.5"
+version = "0.4.6"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },

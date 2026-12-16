@@ -3,7 +3,12 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
-## 0.4.5
+## 0.4.6
+
+Esta versión se llamó 0.4.5 durante su desarrollo. El tag `v0.4.5` ya estaba publicado con otra
+implementación de la remediación (la rama `fix/gatekeeper-ci-hydrogen-recreated`), por eso esta
+línea sale como 0.4.6: así el campo `gatekeeper_version` de un reporte identifica sin ambigüedad
+con qué reglas se emitió.
 
 - Una corrida con un auditor obligatorio fallido o con salida inválida queda clasificada como
   `INFRASTRUCTURE_INCIDENT`: conserva un reporte `REJECTED`, pero no registra ni consume intentos.
