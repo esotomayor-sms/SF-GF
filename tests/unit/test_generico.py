@@ -11,6 +11,7 @@ RAIZ = Path(__file__).parents[2]
 OMITIR = {
     ".venv",
     ".git",
+    ".worktrees",  # otros checkouts del repo (ramas de trabajo), no archivos propios
     "__pycache__",
     ".ruff_cache",
     ".mypy_cache",
