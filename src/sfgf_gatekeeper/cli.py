@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import __version__
 from .backends import AntigravityBackend, AuditorBackend, FixtureBackend
+from .check_cleanroom import check_cleanroom
 from .cleanroom import CleanroomError, normalize_extra_allow
 from .models import Mode
 from .orchestrator import GateConfig, run_gate
@@ -47,6 +48,18 @@ def _model_id(value: str) -> str:
             "modelo inválido; se espera un ID gemini-... en minúsculas"
         )
     return value
+
+
+def _add_extra_allow(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--extra-allow",
+        action="append",
+        default=[],
+        metavar="RUTA[,RUTA...]",
+        help="Archivo o carpeta del proyecto que se suma al clean-room (repetible; también "
+        "GATEKEEPER_EXTRA_ALLOW). Para un archivo que el mapa de impacto de design.md no lista. "
+        "No admite rutas absolutas, '..', symlinks ni las carpetas del constructor",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -89,15 +102,7 @@ def _parser() -> argparse.ArgumentParser:
         default=3,
         help="Reintentos con espera creciente ante cuota agotada (429) o alta demanda (503)",
     )
-    run.add_argument(
-        "--extra-allow",
-        action="append",
-        default=[],
-        metavar="RUTA[,RUTA...]",
-        help="Archivo o carpeta del proyecto que se suma al clean-room (repetible; también "
-        "GATEKEEPER_EXTRA_ALLOW). Para un documento operativo que un test lee. No admite rutas "
-        "absolutas, '..', symlinks ni las carpetas del constructor",
-    )
+    _add_extra_allow(run)
     run.add_argument("--preview-url")
     run.add_argument("--commit", help="SHA evaluado (por defecto, git rev-parse HEAD)")
     run.add_argument(
@@ -105,6 +110,17 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Solo para ensayos: registra un hallazgo CRITICAL y el veredicto nunca es APPROVED",
     )
+    check = sub.add_parser(
+        "check-cleanroom",
+        help="Arma el clean-room y corre ahí los tests, sin modelos: detecta antes del Gate 2 "
+        "un archivo que los tests leen y que el auditor no vería",
+    )
+    check.add_argument("--workspace", type=Path, default=Path("."))
+    check.add_argument(
+        "--spec", type=Path, required=True, help="Carpeta .kiro/specs/FEAT-XXX-<slug>"
+    )
+    check.add_argument("--profile", choices=sorted(PROFILES), default="python-uv")
+    _add_extra_allow(check)
     return parser
 
 
@@ -114,8 +130,48 @@ def _extra_allow(args: argparse.Namespace) -> list[str]:
     return [r.strip() for v in valores for r in re.split(r"[,\n]", v) if r.strip()]
 
 
+def _check_cleanroom(args: argparse.Namespace) -> int:
+    workspace: Path = args.workspace.resolve()
+    spec_dir: Path = (workspace / args.spec).resolve()
+    if not spec_dir.is_relative_to(workspace) or not (spec_dir / "design.md").is_file():
+        print(
+            f"error: {spec_dir} no es una carpeta de Spec del workspace (falta design.md)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        resultado = check_cleanroom(
+            workspace, spec_dir, tuple(_extra_allow(args)), profile=args.profile
+        )
+    except CleanroomError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    extras = [
+        f"{origen}: {', '.join(rutas)}"
+        for origen, rutas in (
+            ("del mapa de impacto", resultado.del_mapa),
+            ("declarados", resultado.declarados),
+        )
+        if rutas
+    ]
+    print(
+        f"clean-room armado: {resultado.files} archivos"
+        + (f" · {' · '.join(extras)}" if extras else "")
+    )
+    if resultado.passed:
+        print(f"tests en el clean-room: PASS ({resultado.duration_s:.0f} s)")
+        return 0
+    print(f"tests en el clean-room: FAIL (código {resultado.exit_code})", file=sys.stderr)
+    print(resultado.cola, file=sys.stderr)
+    for pista in resultado.hints:
+        print(f"pista: {pista}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "check-cleanroom":
+        return _check_cleanroom(args)
     workspace: Path = args.workspace.resolve()
     spec_dir: Path = (workspace / args.spec).resolve()
     if not spec_dir.is_relative_to(workspace):

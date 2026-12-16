@@ -46,6 +46,7 @@ select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 "tests/**" = ["S101", "S603", "S607"]
 # El pre-flight ejecuta comandos de un perfil fijo definido por el Gatekeeper (no por el producto).
 "src/sfgf_gatekeeper/preflight.py" = ["S603"]
+"src/sfgf_gatekeeper/check_cleanroom.py" = ["S603"]
 "src/sfgf_gatekeeper/orchestrator.py" = ["S603", "S607"]
 
 [tool.mypy]
