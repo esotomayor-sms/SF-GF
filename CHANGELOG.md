@@ -3,20 +3,24 @@
 El campo `gatekeeper_version` de cada `validation-report.json` es la versión de este paquete: permite
 saber con qué reglas se emitió un veredicto.
 
-## 0.4.7 (sin publicar)
+## 0.4.7
 
-- Archivos extra en el clean-room: `--extra-allow RUTA[,RUTA…]` (repetible) o la variable
-  `GATEKEEPER_EXTRA_ALLOW`. Resuelve el caso de un test del producto que lee un documento operativo
-  que la lista blanca no incluye, sin escribir nombres de documentos de un producto en el Gatekeeper
-  (la versión 0.4.1 lo hacía y se había dejado afuera al portar a 0.4.6).
-  - La declaración vive en el CI (variable del repositorio), no en un archivo del proyecto: el agente
-    constructor no puede ampliar lo que ve el auditor.
-  - Falla cerrado: se rechazan (error de uso, exit `2`) las rutas absolutas, con `..`, que pasan por un
-    symlink o salen del proyecto, las que abren `.git`, `.kiro/specs`, `.kiro/progress` o
-    `.kiro/workflow-runs`, los archivos de entorno y las que no existen; máximo 50 rutas. Una carpeta
-    declarada que contenga archivos del constructor hace fallar el armado del clean-room.
-  - Solo rige en modo `full`; `spec-only` no copia código. El prompt del auditor lo menciona de forma
-    genérica y el log registra las rutas declaradas. No cambia el esquema del reporte (sigue en 1.3).
+- El clean-room suma los archivos que lista el **mapa de impacto de `design.md`** (§2, columna «Ruta del
+  Archivo») y que la lista blanca no cubría. Resuelve el caso de un test del producto que lee un documento
+  operativo: en la copia reducida fallaba con `FileNotFoundError` aunque el diseño aprobado lo lista.
+  No nombra documentos de ningún producto (la versión 0.4.1 lo hacía y se había dejado afuera al portar a
+  0.4.6) y no requiere configuración por proyecto.
+  - Solo archivos regulares existentes de hasta 256 KiB, máximo 100; sin carpetas. Una ruta inexistente se
+    omite sin ruido; las que no pasan los filtros de seguridad (`.git`, `.kiro/specs`, `.kiro/progress`,
+    `.kiro/workflow-runs`, archivos de entorno, symlinks, rutas absolutas, con `..` o fuera del proyecto) se
+    omiten con una advertencia y nunca rompen la corrida.
+  - Sin la tabla o sin la columna, el clean-room queda como antes. En `spec-only` no se copia código.
+  - El log registra los archivos que sumó el mapa. El prompt del auditor lo menciona de forma genérica.
+- `--extra-allow RUTA[,RUTA…]` (repetible) y la variable `GATEKEEPER_EXTRA_ALLOW` quedan como salida para
+  casos excepcionales (archivos que el mapa no lista). Rechazan con error de uso (exit `2`) las rutas
+  absolutas, con `..`, con symlinks, las que abren `.git`, `.kiro/specs`, `.kiro/progress` o
+  `.kiro/workflow-runs`, los archivos de entorno y las inexistentes; máximo 50. Solo rigen en modo `full`.
+- Sin cambios en el esquema del reporte (sigue en 1.3).
 
 ## 0.4.6
 

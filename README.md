@@ -10,11 +10,12 @@ El CI del producto clona este repositorio **fijando un tag, nunca una rama**: el
 
 | Tag | Esquema del reporte | Qué es |
 | :--- | :---: | :--- |
-| **`0.4.6`** | 1.3 | **Versión vigente.** Clasifica cada corrida con `evaluation_classification` (`FORMAL_EVALUATION` o `INFRASTRUCTURE_INCIDENT`): un incidente de infraestructura no consume un intento del Gate 2. Requiere el tooling de SF-GF **0.8.2 o posterior**. |
+| **`0.4.7`** | 1.3 | **Versión vigente.** El clean-room suma los archivos que lista el mapa de impacto de `design.md` (§2) y que la lista blanca no cubría (por ejemplo, un documento operativo que un test lee), sin configuración por proyecto. Mismo esquema y mismos requisitos que `0.4.6`. |
+| `0.4.6` | 1.3 | Clasifica cada corrida con `evaluation_classification` (`FORMAL_EVALUATION` o `INFRASTRUCTURE_INCIDENT`): un incidente de infraestructura no consume un intento del Gate 2. Requiere el tooling de SF-GF **0.8.2 o posterior**. |
 | `v0.4.5` | 1.3 (otro) | **No usar.** Es otra implementación de la misma remediación: su reporte lleva un campo `classification` en lugar de `evaluation_classification`, por lo que el tooling de SF-GF 0.8.2 no lo acepta. Se conserva publicado y no se mueve. |
 | `0.2.0` a `0.4.4` | 1.2 | Versiones anteriores a la clasificación de incidentes. Con ellas un auditor caído sí gasta un intento. El paquete del tag `0.4.4` declara internamente la versión `0.4.3`, así que sus reportes dicen `0.4.3`. |
 
-Un tooling de SF-GF anterior a 0.8.2 solo entiende el esquema 1.2: con un Gatekeeper `0.4.6` rechaza el reporte. Actualizá primero el tooling del producto y después la variable `GATEKEEPER_VERSION`.
+Un tooling de SF-GF anterior a 0.8.2 solo entiende el esquema 1.2: con un Gatekeeper `0.4.6` o `0.4.7` rechaza el reporte. Actualizá primero el tooling del producto y después la variable `GATEKEEPER_VERSION`.
 
 ## Qué corrige respecto de la plantilla original de SF-GF
 
@@ -50,9 +51,24 @@ uv run sfgf-gatekeeper run \
 | `--backend antigravity` / `fixtures` | Agentes reales o respuestas grabadas (`--fixtures-dir`), para ensayar sin credenciales |
 | `--profile python-uv` | Perfil de comandos del pre-flight (definido acá, no en el producto) |
 | `--model` / `GATEKEEPER_MODEL` | Modelo de los tres auditores (un ID `gemini-*`). Sin ninguno rige el modelo por defecto del SDK: `gemini-4-hydrogen` con `google-antigravity` 0.1.24 |
-| `--extra-allow RUTA[,RUTA…]` / `GATEKEEPER_EXTRA_ALLOW` | Archivos o carpetas del proyecto que se suman al clean-room (solo en modo `full`), para un documento operativo que un test lee y que la lista blanca no incluye. Se declara en el CI con una variable del repositorio, que el agente constructor no puede modificar; no admite rutas absolutas, `..`, symlinks, `.git` ni las carpetas del constructor (`.kiro/specs`, `progress`, `workflow-runs`), y una ruta que no existe es un error de uso (`2`) |
+| `--extra-allow RUTA[,RUTA…]` / `GATEKEEPER_EXTRA_ALLOW` | Solo para casos excepcionales: suma al clean-room archivos del proyecto que el mapa de impacto no lista (modo `full`). Normalmente no hace falta: ver «Qué entra en el clean-room». No admite rutas absolutas, `..`, symlinks, `.git` ni las carpetas del constructor (`.kiro/specs`, `progress`, `workflow-runs`); una ruta que no existe es un error de uso (`2`) |
 | `--skip-preflight` | Solo ensayos: registra un `CRITICAL` y nunca aprueba |
 | `--preview-url` | URL para el QA en navegador del auditor funcional |
+
+### Qué entra en el clean-room
+
+El auditor trabaja sobre una copia reducida (lista blanca): `src`, `tests`, `scripts/sfgf`, `.kiro/steering`,
+`docs/api/openapi.yaml`, `docs/adr`, `migrations`, `alembic.ini`, `pyproject.toml` y `uv.lock`, más el contrato
+(`requirements.md` y `design.md`). Desde `0.4.7` suma también **los archivos que el mapa de impacto de `design.md`
+(§2 «Componentes y Archivos Afectados», columna «Ruta del Archivo») lista** y esa lista blanca no cubre. Así un test
+que lee un documento operativo no falla en la copia: el diseño aprobado en el Gate 1 ya dice que ese archivo existe.
+
+- Solo archivos regulares que existan, de hasta 256 KiB; no carpetas. Una ruta que no existe se omite: el auditor la
+  verá ausente y lo reportará.
+- Nunca entra lo del constructor ni lo sensible: `.git`, `.kiro/specs`, `.kiro/progress`, `.kiro/workflow-runs`,
+  archivos de entorno, symlinks y rutas fuera del proyecto se omiten con una advertencia en el log, y no rompen la corrida.
+- Si el diseño no tiene esa tabla, el clean-room queda como antes. En modo `spec-only` no se copia código.
+- El log del Gate registra qué archivos sumó el mapa de impacto.
 
 Códigos de salida: `0` APPROVED · `1` REJECTED · `2` error de uso o configuración.
 
