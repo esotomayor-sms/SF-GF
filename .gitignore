@@ -6,6 +6,9 @@ dist/
 build/
 *.egg-info/
 
+# Worktrees de git de las ramas de trabajo (cada una es otro checkout del repo)
+.worktrees/
+
 # Caches de herramientas
 .mypy_cache/
 .ruff_cache/
